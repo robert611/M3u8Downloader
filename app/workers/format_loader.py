@@ -1,3 +1,4 @@
+import json
 import subprocess
 import os
 
@@ -11,7 +12,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 class FormatLoaderThread(QThread):
-    formats_loaded = Signal(str)
+    video_info_loaded = Signal(dict)
     error = Signal(str)
 
     def __init__(self, url):
@@ -28,7 +29,8 @@ class FormatLoaderThread(QThread):
             )
 
             result = subprocess.run(
-                [yt_dlp_path, "-F", "--no-playlist", self.url],
+                # -J prints all video information as JSON, without downloading
+                [yt_dlp_path, "-J", "--no-playlist", self.url],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -38,7 +40,9 @@ class FormatLoaderThread(QThread):
                 self.error.emit(result.stderr)
                 return
 
-            self.formats_loaded.emit(result.stdout)
+            video_info = json.loads(result.stdout)
+
+            self.video_info_loaded.emit(video_info)
 
         except Exception as e:
             self.error.emit(str(e))

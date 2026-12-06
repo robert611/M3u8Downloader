@@ -128,8 +128,8 @@ class MainWindow(QWidget):
 
         self.thread = FormatLoaderThread(url)
 
-        self.thread.formats_loaded.connect(
-            self.on_formats_loaded
+        self.thread.video_info_loaded.connect(
+            self.on_video_info_loaded
         )
 
         self.thread.error.connect(
@@ -146,30 +146,19 @@ class MainWindow(QWidget):
         self.load_button.setEnabled(True)
         self.load_button.setText("Pokaż format")
 
-    def on_formats_loaded(self, output):
+    def on_video_info_loaded(self, video_info):
         self.table.setRowCount(0)
 
-        resolutions_reached = False
-        protocols = ["m3u8", "https", "http"]
+        duration = video_info.get("duration")
 
-        for line in output.splitlines():
-            if not resolutions_reached:
-                if "ID" in line and "EXT" in line:
-                    resolutions_reached = True
+        for video_format in video_info.get("formats", []):
+            if not self.is_video_or_audio_format(video_format):
                 continue
 
-            if not any(protocol in line for protocol in protocols):
-                continue
-
-            parts = line.split()
-
-            if len(parts) < 3:
-                continue
-
-            format_id = parts[0]
-            ext = parts[1]
-            resolution = parts[2]
-            size = self.extract_size(parts)
+            format_id = video_format["format_id"]
+            ext = video_format.get("ext", "")
+            resolution = video_format.get("resolution") or "Nieznana"
+            size = self.describe_size(video_format, duration)
 
             row = self.table.rowCount()
 
@@ -254,16 +243,37 @@ class MainWindow(QWidget):
         self.url_input.setEnabled(not locked)
         self.table.setDisabled(locked)
 
-    def extract_size(self, parts):
-        units = (
-            "B", "KB", "MB", "GB", "TB",
-            "KiB", "MiB", "GiB", "TiB",
-        )
+    def is_video_or_audio_format(self, video_format):
+        # Skips formats that are not real media, e.g. YouTube storyboards
+        # (thumbnail previews downloaded with the "mhtml" protocol)
+        protocol = video_format.get("protocol", "")
 
-        for part in parts:
-            cleaned = part.replace("~", "").strip()
+        return protocol.startswith(("http", "m3u8"))
 
-            if any(unit in cleaned for unit in units):
-                return cleaned
+    def describe_size(self, video_format, duration):
+        if video_format.get("filesize"):
+            return self.format_bytes(video_format["filesize"])
+
+        if video_format.get("filesize_approx"):
+            return "~" + self.format_bytes(video_format["filesize_approx"])
+
+        # For streams (e.g. HLS) yt-dlp often knows only the bitrate,
+        # so we estimate the size the same way "yt-dlp -F" does
+        bitrate_kbps = video_format.get("tbr")
+
+        if bitrate_kbps and duration:
+            bytes_per_second = bitrate_kbps * 1000 / 8
+            return "~" + self.format_bytes(bytes_per_second * duration)
 
         return "Nieznany"
+
+    def format_bytes(self, size_in_bytes):
+        size = float(size_in_bytes)
+
+        for unit in ("B", "KiB", "MiB", "GiB"):
+            if size < 1024:
+                return f"{size:.2f} {unit}"
+
+            size /= 1024
+
+        return f"{size:.2f} TiB"
