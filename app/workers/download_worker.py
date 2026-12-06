@@ -14,7 +14,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 class DownloadWorker(QThread):
     progress = Signal(int)
     log = Signal(str)
-    finished = Signal(str)
+    download_succeeded = Signal()
     error = Signal(str)
 
     def __init__(self, url, format_id):
@@ -75,7 +75,7 @@ class DownloadWorker(QThread):
                 return
 
             self.progress.emit(100)
-            self.finished.emit('done')
+            self.download_succeeded.emit()
 
         except Exception as e:
             self.error.emit(str(e))

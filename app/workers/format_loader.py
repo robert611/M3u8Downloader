@@ -11,7 +11,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 class FormatLoaderThread(QThread):
-    finished = Signal(str)
+    formats_loaded = Signal(str)
     error = Signal(str)
 
     def __init__(self, url):
@@ -38,7 +38,7 @@ class FormatLoaderThread(QThread):
                 self.error.emit(result.stderr)
                 return
 
-            self.finished.emit(result.stdout)
+            self.formats_loaded.emit(result.stdout)
 
         except Exception as e:
             self.error.emit(str(e))

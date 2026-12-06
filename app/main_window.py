@@ -128,7 +128,7 @@ class MainWindow(QWidget):
 
         self.thread = FormatLoaderThread(url)
 
-        self.thread.finished.connect(
+        self.thread.formats_loaded.connect(
             self.on_formats_loaded
         )
 
@@ -234,15 +234,19 @@ class MainWindow(QWidget):
 
         self.worker.error.connect(self.show_error)
 
-        self.worker.finished.connect(self.on_download_finished)
+        self.worker.download_succeeded.connect(self.on_download_succeeded)
+
+        self.worker.finished.connect(self.on_download_thread_finished)
 
         self.worker.start()
 
         print(f"Pobieranie: {format_id}")
 
-    def on_download_finished(self):
+    def on_download_succeeded(self):
         self.success_box.setText("Pobieranie zakończone")
         self.success_box.show()
+
+    def on_download_thread_finished(self):
         self.toggle_ui_blockade(False)
 
     def toggle_ui_blockade(self, locked):
