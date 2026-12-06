@@ -1,0 +1,11 @@
+* text=auto eol=lf
+
+# Windows scripts require CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files, no need to convert them
+*.exe binary
+*.png binary
+*.jpg binary
+*.ico binary
