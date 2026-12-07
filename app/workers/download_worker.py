@@ -29,6 +29,11 @@ class DownloadWorker(QThread):
                 "yt-dlp.exe"
             )
 
+            ffmpeg_path = os.path.join(
+                BASE_DIR,
+                "ffmpeg.exe"
+            )
+
             process = subprocess.Popen(
                 [
                     yt_dlp_path,
@@ -36,7 +41,7 @@ class DownloadWorker(QThread):
                     "--no-playlist",
                     "--downloader", "ffmpeg",
                     "--hls-use-mpegts",
-                    "--ffmpeg-location", "ffmpeg.exe",
+                    "--ffmpeg-location", ffmpeg_path,
                     "--newline",
                     self.url,
                 ],
