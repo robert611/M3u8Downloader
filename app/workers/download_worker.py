@@ -57,6 +57,7 @@ class DownloadWorker(QThread):
 
             duration = None
             formats_not_merged = False
+            error_messages = []
 
             while True:
                 line = process.stdout.readline()
@@ -68,6 +69,10 @@ class DownloadWorker(QThread):
 
                 if FORMATS_NOT_MERGED_WARNING in line:
                     formats_not_merged = True
+
+                # yt-dlp starts each line describing a failure with "ERROR:"
+                if line.startswith("ERROR:"):
+                    error_messages.append(line.strip())
 
                 # duration
                 duration_match = re.search(r"Duration:\s(\d+:\d+:\d+\.\d+)", line)
@@ -92,7 +97,8 @@ class DownloadWorker(QThread):
             process.wait()
 
             if process.returncode != 0:
-                self.error.emit("Download failed")
+                reason = "\n".join(error_messages) or "Nie zidentyfikowano szczegółów błędu."
+                self.error.emit(f"Pobieranie nie powiodło się.\n{reason}")
                 return
 
             if formats_not_merged:
