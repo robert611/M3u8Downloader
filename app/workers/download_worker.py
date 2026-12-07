@@ -11,6 +11,10 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
+# yt-dlp prints this warning when it can't merge video and audio
+# (e.g. ffmpeg is missing) and leaves them as two separate files
+FORMATS_NOT_MERGED_WARNING = "The formats won't be merged"
+
 class DownloadWorker(QThread):
     progress = Signal(int)
     log = Signal(str)
@@ -46,37 +50,57 @@ class DownloadWorker(QThread):
                     self.url,
                 ],
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
                 text=True,
                 encoding="utf-8"
             )
 
             duration = None
+            formats_not_merged = False
 
             while True:
-                line = process.stderr.readline()
+                line = process.stdout.readline()
 
                 if not line:
                     break
 
                 self.log.emit(line.strip())
 
+                if FORMATS_NOT_MERGED_WARNING in line:
+                    formats_not_merged = True
+
                 # duration
                 duration_match = re.search(r"Duration:\s(\d+:\d+:\d+\.\d+)", line)
                 if duration_match:
                     duration = self.time_to_seconds(duration_match.group(1))
 
-                # progress (time-based)
+                # progress reported by ffmpeg (time-based),
+                # e.g. "size=131kB time=00:00:03.00 bitrate=..."
                 time_match = re.search(r"time=(\d+:\d+:\d+\.\d+)", line)
                 if time_match and duration:
                     current = self.time_to_seconds(time_match.group(1))
                     percent = (current / duration) * 100
                     self.progress.emit(int(percent))
 
+                # progress reported by yt-dlp when it downloads without ffmpeg,
+                # e.g. "[download]  43.6% of ~71.18KiB at 0.00B/s ETA Unknown"
+                percent_match = re.search(r"\[download\]\s+(\d+(\.\d+)?)%", line)
+                if percent_match:
+                    percent = float(percent_match.group(1))
+                    self.progress.emit(int(percent))
+
             process.wait()
 
             if process.returncode != 0:
                 self.error.emit("Download failed")
+                return
+
+            if formats_not_merged:
+                self.error.emit(
+                    "Obraz i dźwięk zostały pobrane jako osobne pliki, "
+                    "bo nie udało się ich połączyć. "
+                    "Sprawdź, czy ffmpeg.exe znajduje się w katalogu aplikacji."
+                )
                 return
 
             self.progress.emit(100)
