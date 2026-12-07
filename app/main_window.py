@@ -126,25 +126,25 @@ class MainWindow(QWidget):
         self.load_button.setText("Ładowanie...")
         self.load_button.setEnabled(False)
 
-        self.thread = FormatLoaderThread(url)
+        self.format_loader = FormatLoaderThread(url)
 
-        self.thread.video_info_loaded.connect(
+        self.format_loader.video_info_loaded.connect(
             self.on_video_info_loaded
         )
 
-        self.thread.error.connect(
+        self.format_loader.error.connect(
             self.show_error
         )
 
-        self.thread.finished.connect(
+        self.format_loader.finished.connect(
             self.on_loads_format_thread_finished
         )
 
-        self.thread.start()
+        self.format_loader.start()
 
     def on_loads_format_thread_finished(self):
         self.load_button.setEnabled(True)
-        self.load_button.setText("Pokaż format")
+        self.load_button.setText("Pokaż formaty")
 
     def on_video_info_loaded(self, video_info):
         self.table.setRowCount(0)

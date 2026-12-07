@@ -21,8 +21,6 @@ class FormatLoaderThread(QThread):
 
     def run(self):
         try:
-            print(BASE_DIR)
-
             yt_dlp_path = os.path.join(
                 BASE_DIR,
                 "yt-dlp.exe",
