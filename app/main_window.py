@@ -83,7 +83,7 @@ class MainWindow(QWidget):
 
         # layout
         self.table = QTableWidget()
-        self.table.setColumnCount(5)
+        self.table.setColumnCount(6)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.setSelectionMode(QTableWidget.NoSelection)
         self.table.setFocusPolicy(Qt.NoFocus)
@@ -91,6 +91,7 @@ class MainWindow(QWidget):
             "ID",
             "EXT",
             "Rozdzielczość",
+            "Zawartość",
             "Rozmiar",
             "Akcja",
         ])
@@ -158,6 +159,7 @@ class MainWindow(QWidget):
             format_id = video_format["format_id"]
             ext = video_format.get("ext", "")
             resolution = video_format.get("resolution") or "Nieznana"
+            content = self.describe_content(video_format)
             size = self.describe_size(video_format, duration)
 
             row = self.table.rowCount()
@@ -185,6 +187,12 @@ class MainWindow(QWidget):
             self.table.setItem(
                 row,
                 3,
+                QTableWidgetItem(content)
+            )
+
+            self.table.setItem(
+                row,
+                4,
                 QTableWidgetItem(size)
             )
 
@@ -197,7 +205,7 @@ class MainWindow(QWidget):
 
             self.table.setCellWidget(
                 row,
-                4,
+                5,
                 button
             )
 
@@ -249,6 +257,21 @@ class MainWindow(QWidget):
         protocol = video_format.get("protocol", "")
 
         return protocol.startswith(("http", "m3u8"))
+
+    def describe_content(self, video_format):
+        video_codec = video_format.get("vcodec")
+        audio_codec = video_format.get("acodec")
+
+        if video_codec == "none":
+            return "Tylko dźwięk"
+
+        if audio_codec == "none":
+            return "Tylko obraz"
+
+        if video_codec and audio_codec:
+            return "Obraz + dźwięk"
+
+        return "Nieznana"
 
     def describe_size(self, video_format, duration):
         if video_format.get("filesize"):

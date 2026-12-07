@@ -1,5 +1,6 @@
 ### Requirements
 
+- Windows (the application runs `yt-dlp.exe` and `ffmpeg.exe`, so Linux and macOS will not work as of now)
 - Python 3.10
 
 ### Create isolated virtual environment
