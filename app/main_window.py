@@ -1,28 +1,28 @@
-import os
-
 from PySide6.QtCore import (
     Qt,
     QDir,
+    QSize,
     QStandardPaths,
 )
 
 from PySide6.QtWidgets import (
-    QWidget,
-    QVBoxLayout,
+    QApplication,
+    QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
-    QProgressBar,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
     QFileDialog,
 )
 
-from PySide6.QtGui import (
-    QIcon,
-)
+import theme
 
+from widgets.format_cards import FormatCard, FormatGrid
+from widgets.panels import EmptyState, ProgressPanel, StatusBanner
 from workers.download_worker import DownloadWorker
 from workers.format_loader import FormatLoaderThread
 
@@ -30,99 +30,210 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Content kinds used by the cards' pills
+CONTENT_KINDS = {
+    "Tylko obraz": "video",
+    "Obraz + dźwięk": "both",
+    "Tylko dźwięk": "audio",
+}
+
 class MainWindow(QWidget):
     def __init__(self):
         super().__init__()
 
+        self.setObjectName("Root")
         self.setWindowTitle("M3u8 Downloader")
-        self.setWindowIcon(QIcon(os.path.join(BASE_DIR, "assets/small-icon.svg")))
-        self.resize(600, 400)
+        self.setWindowIcon(theme.app_icon())
+        self.setMinimumSize(600, 520)
+
+        self.formats = {}
 
         self.build_ui()
+        self.fit_to_screen(960, 760)
+
+    def fit_to_screen(self, width, height):
+        # Preferred size, but never larger than the screen's free area
+        # (taskbar excluded), e.g. with 125% / 150% scaling in Windows
+        screen = self.screen() or QApplication.primaryScreen()
+
+        if screen is None:
+            self.resize(width, height)
+            return
+
+        available = screen.availableGeometry()
+
+        # Room for the window's title bar and frame
+        width = min(width, int(available.width() * 0.9))
+        height = min(height, int(available.height() * 0.9) - 40)
+
+        self.resize(max(width, self.minimumWidth()), max(height, self.minimumHeight()))
+
+        frame = self.frameGeometry()
+        frame.moveCenter(available.center())
+        self.move(frame.topLeft())
 
     def build_ui(self):
-        layout = QVBoxLayout()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
 
-        # Top layout
-        top_layout = QHBoxLayout()
+        layout.addWidget(self.build_header())
 
+        # Scrollable body, content centered and at most 1200 px wide
+        body = QWidget()
+        body.setObjectName("Body")
+
+        content = QWidget()
+        content.setMaximumWidth(1200)
+
+        body_layout = QHBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.addWidget(content)
+
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(28, 28, 28, 28)
+        content_layout.setSpacing(24)
+
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.NoFrame)
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll_area.setWidget(body)
+
+        layout.addWidget(scroll_area)
+
+        # Source and output folder
+        self.source_panel = self.build_source_panel()
+
+        # Success / error message
+        self.status_banner = StatusBanner()
+
+        # Download progress
+        self.progress_panel = ProgressPanel()
+
+        content_layout.addWidget(self.source_panel)
+        content_layout.addWidget(self.status_banner)
+        content_layout.addWidget(self.progress_panel)
+        content_layout.addLayout(self.build_formats_section(), 1)
+
+    def build_header(self):
+        header = QFrame()
+        header.setObjectName("Header")
+
+        logo = QLabel()
+        logo.setObjectName("LogoTile")
+        logo.setFixedSize(36, 36)
+        logo.setAlignment(Qt.AlignCenter)
+        logo.setPixmap(theme.logo_pixmap(20))
+
+        title = QLabel("M3u8 Downloader")
+        title.setObjectName("AppTitle")
+
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(28, 14, 28, 14)
+        header_layout.setSpacing(12)
+        header_layout.addWidget(logo)
+        header_layout.addWidget(title)
+        header_layout.addStretch()
+
+        return header
+
+    def build_source_panel(self):
+        panel = QFrame()
+        panel.setObjectName("Panel")
+
+        # URL
         self.url_input = QLineEdit()
-        self.url_input.setPlaceholderText("Wklej URL do m3u8...")
+        self.url_input.setPlaceholderText("Wklej URL do m3u8…")
+        self.url_input.addAction(
+            theme.icon("link", theme.FAINT),
+            QLineEdit.LeadingPosition,
+        )
+        self.url_input.returnPressed.connect(
+            lambda: self.load_formats()
+        )
 
-        self.load_button = QPushButton("Pokaż formaty")
+        self.load_button = QPushButton(" Pokaż formaty")
+        self.load_button.setObjectName("Primary")
+        self.load_button.setCursor(Qt.PointingHandCursor)
+        self.load_button.setIcon(theme.icon("layers", theme.ON_ACCENT, stroke=2))
+        self.load_button.setIconSize(QSize(18, 18))
         self.load_button.clicked.connect(
             lambda: self.load_formats()
         )
 
-        top_layout.addWidget(self.url_input)
-        top_layout.addWidget(self.load_button)
-
-        # Output folder layout
-        output_folder_layout = QHBoxLayout()
-
+        # Output folder
         self.output_folder_input = QLineEdit(self.default_output_folder())
         self.output_folder_input.setReadOnly(True)
+        self.output_folder_input.addAction(
+            theme.icon("folder", theme.FAINT),
+            QLineEdit.LeadingPosition,
+        )
 
-        self.choose_folder_button = QPushButton("Wybierz folder")
+        self.choose_folder_button = QPushButton("Zmień folder")
+        self.choose_folder_button.setObjectName("Secondary")
+        self.choose_folder_button.setCursor(Qt.PointingHandCursor)
         self.choose_folder_button.clicked.connect(
             lambda: self.choose_output_folder()
         )
 
-        output_folder_layout.addWidget(QLabel("Zapisz w:"))
-        output_folder_layout.addWidget(self.output_folder_input)
-        output_folder_layout.addWidget(self.choose_folder_button)
+        panel_layout = QVBoxLayout(panel)
+        panel_layout.setContentsMargins(20, 20, 20, 20)
+        panel_layout.setSpacing(16)
+        panel_layout.addLayout(
+            self.build_field("ADRES STRUMIENIA", self.url_input, self.load_button)
+        )
+        panel_layout.addLayout(
+            self.build_field("ZAPISZ W", self.output_folder_input, self.choose_folder_button)
+        )
 
-        # Success box
-        self.success_box = QLabel()
-        self.success_box.setStyleSheet("""
-            background-color: #2b2b2b;
-            color: #1f883d;
-            border: 1px solid #444;
-            padding: 5px;
-        """)
-        self.success_box.setWordWrap(True)
-        self.success_box.hide()
+        return panel
 
-        # Error box
-        self.error_box = QLabel()
-        self.error_box.setStyleSheet("""
-            background-color: #2b2b2b;
-            color: #ff5555;
-            border: 1px solid #444;
-            padding: 5px;
-        """)
-        self.error_box.setWordWrap(True)
-        self.error_box.hide()
+    def build_field(self, caption, line_edit, button):
+        label = QLabel(caption)
+        label.setObjectName("FieldLabel")
+        label.setFont(theme.field_label_font())
+        label.setBuddy(line_edit)
 
-        # Progress bar
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setValue(0)
-        self.progress_bar.hide()
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        row.addWidget(line_edit, 1)
+        row.addWidget(button)
 
-        # layout
-        self.table = QTableWidget()
-        self.table.setColumnCount(6)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.table.setSelectionMode(QTableWidget.NoSelection)
-        self.table.setFocusPolicy(Qt.NoFocus)
-        self.table.setHorizontalHeaderLabels([
-            "ID",
-            "EXT",
-            "Rozdzielczość",
-            "Zawartość",
-            "Rozmiar",
-            "Akcja",
-        ])
+        field = QVBoxLayout()
+        field.setSpacing(8)
+        field.addWidget(label)
+        field.addLayout(row)
 
-        layout.addLayout(top_layout)
-        layout.addLayout(output_folder_layout)
-        layout.addWidget(self.error_box)
-        layout.addWidget(self.success_box)
-        layout.addWidget(self.progress_bar)
-        layout.addWidget(QLabel("Dostępne formaty:"))
-        layout.addWidget(self.table)
+        return field
 
-        self.setLayout(layout)
+    def build_formats_section(self):
+        title = QLabel("Dostępne formaty")
+        title.setObjectName("SectionTitle")
+
+        self.count_badge = QLabel()
+        self.count_badge.setObjectName("CountBadge")
+        self.count_badge.hide()
+
+        title_row = QHBoxLayout()
+        title_row.setSpacing(10)
+        title_row.addWidget(title)
+        title_row.addWidget(self.count_badge)
+        title_row.addStretch()
+
+        self.empty_state = EmptyState()
+
+        self.format_grid = FormatGrid()
+        self.format_grid.hide()
+
+        section = QVBoxLayout()
+        section.setSpacing(12)
+        section.addLayout(title_row)
+        section.addWidget(self.empty_state, 1)
+        section.addWidget(self.format_grid)
+        section.addStretch()
+
+        return section
 
     def default_output_folder(self):
         # System "Downloads" folder, e.g. C:\Users\<user>\Downloads
@@ -141,27 +252,40 @@ class MainWindow(QWidget):
         if folder:
             self.output_folder_input.setText(QDir.toNativeSeparators(folder))
 
-    def show_error(self, text):
-        self.error_box.setText(text)
-        self.error_box.show()
+    def show_error(self, title, details=""):
+        self.status_banner.show_error(title, details)
 
-    def hide_error(self):
-        self.error_box.hide()
+    def hide_status(self):
+        self.status_banner.hide()
+
+    def clear_formats(self):
+        self.formats = {}
+        self.format_grid.set_cards([])
+        self.format_grid.hide()
+        self.count_badge.hide()
+        self.empty_state.show()
 
     def load_formats(self):
-        self.table.setRowCount(0)
-        self.progress_bar.hide()
-        self.hide_error()
-        self.success_box.hide()
-
-        url = self.url_input.text()
-
-        if not url:
-            self.show_error("Podaj URL")
+        if not self.load_button.isEnabled():
             return
 
-        self.load_button.setText("Ładowanie...")
+        self.clear_formats()
+        self.progress_panel.hide()
+        self.hide_status()
+
+        url = self.url_input.text().strip()
+
+        if not url:
+            self.empty_state.set_message()
+            self.show_error("Podaj adres strumienia")
+            return
+
+        self.load_button.setText(" Ładowanie...")
         self.load_button.setEnabled(False)
+        self.empty_state.set_message(
+            "Wczytywanie formatów…",
+            "yt-dlp sprawdza, jakie jakości są dostępne dla tego adresu.",
+        )
 
         self.format_loader = FormatLoaderThread(url)
 
@@ -170,7 +294,7 @@ class MainWindow(QWidget):
         )
 
         self.format_loader.error.connect(
-            self.show_error
+            self.on_format_loader_error
         )
 
         self.format_loader.finished.connect(
@@ -179,94 +303,89 @@ class MainWindow(QWidget):
 
         self.format_loader.start()
 
+    def on_format_loader_error(self, text):
+        self.empty_state.set_message()
+        self.show_error("Nie udało się wczytać formatów", text.strip())
+
     def on_loads_format_thread_finished(self):
         self.load_button.setEnabled(True)
-        self.load_button.setText("Pokaż formaty")
+        self.load_button.setText(" Pokaż formaty")
 
     def on_video_info_loaded(self, video_info):
-        self.table.setRowCount(0)
+        self.clear_formats()
 
         duration = video_info.get("duration")
 
+        formats = []
+
         for video_format in video_info.get("formats", []):
-            if not self.is_video_or_audio_format(video_format):
-                continue
+            if self.is_video_or_audio_format(video_format):
+                format_info = self.describe_format(video_format, duration)
+                formats.append(format_info)
 
-            format_id = video_format["format_id"]
-            ext = video_format.get("ext", "")
-            resolution = video_format.get("resolution") or "Nieznana"
-            content = self.describe_content(video_format)
-            size = self.describe_size(video_format, duration)
-
-            row = self.table.rowCount()
-
-            self.table.insertRow(row)
-
-            self.table.setItem(
-                row,
-                0,
-                QTableWidgetItem(format_id)
+        if not formats:
+            self.empty_state.set_message(
+                "Brak formatów do pokazania",
+                "yt-dlp nie zwrócił żadnych formatów obrazu ani dźwięku dla tego adresu.",
             )
+            return
 
-            self.table.setItem(
-                row,
-                1,
-                QTableWidgetItem(ext)
-            )
+        # Best quality first: video by height and bitrate, then audio
+        formats.sort(key=self.format_sort_key)
 
-            self.table.setItem(
-                row,
-                2,
-                QTableWidgetItem(resolution)
-            )
+        best_format_id = next(
+            (format["format_id"] for format in formats if format["kind"] in ("video", "both")),
+            None,
+        )
 
-            self.table.setItem(
-                row,
-                3,
-                QTableWidgetItem(content)
-            )
+        cards = []
 
-            self.table.setItem(
-                row,
-                4,
-                QTableWidgetItem(size)
-            )
+        for format_info in formats:
+            card = FormatCard(format_info, best=format_info["format_id"] == best_format_id)
+            card.download_requested.connect(self.download_format)
+            cards.append(card)
 
-            button = QPushButton("Pobierz")
+            self.formats[format_info["format_id"]] = format_info
 
-            button.clicked.connect(
-                lambda checked=False, f=format_id:
-                self.download_format(f)
-            )
+        self.empty_state.hide()
+        self.format_grid.show()
+        self.format_grid.set_cards(cards)
 
-            self.table.setCellWidget(
-                row,
-                5,
-                button
-            )
+        self.count_badge.setText(str(len(cards)))
+        self.count_badge.show()
 
     def download_format(self, format_id):
-        self.progress_bar.show()
-        self.progress_bar.setValue(0)
-        self.hide_error()
-        self.success_box.hide()
-        self.toggle_ui_blockade(True)
+        format_info = self.formats.get(format_id, {})
+
+        details = format_id
+
+        # The worker downloads "<format>+bestaudio", so video-only formats get sound
+        if format_info.get("kind") == "video":
+            details += " + najlepszy dźwięk"
+
+        self.hide_status()
+        self.progress_panel.start(
+            format_info.get("label", format_id),
+            details,
+            self.output_folder_input.text(),
+        )
+        self.toggle_ui_blockade(True, format_id)
 
         self.worker = DownloadWorker(
-            self.url_input.text(),
+            self.url_input.text().strip(),
             format_id,
             self.output_folder_input.text(),
         )
 
         self.worker.progress.connect(
-            self.progress_bar.setValue
+            self.progress_panel.set_progress
         )
 
         self.worker.log.connect(
             lambda msg: print(msg)
         )
 
-        self.worker.error.connect(self.show_error)
+        self.worker.error.connect(self.on_download_error)
 
         self.worker.download_succeeded.connect(self.on_download_succeeded)
 
@@ -277,19 +396,33 @@ class MainWindow(QWidget):
         print(f"Pobieranie: {format_id}")
 
     def on_download_succeeded(self):
-        self.success_box.setText(
-            f"Pobieranie zakończone. Plik zapisano w folderze: {self.output_folder_input.text()}"
-        )
-        self.success_box.show()
+        self.status_banner.show_success(self.output_folder_input.text())
+
+    def on_download_error(self, text):
+        # Worker errors look like "Pobieranie nie powiodło się.\n<yt-dlp errors>"
+        first_line, _, rest = text.strip().partition("\n")
+
+        if rest:
+            self.show_error(first_line.rstrip("."), rest.strip())
+        else:
+            self.show_error("Pobieranie nie powiodło się", first_line)
 
     def on_download_thread_finished(self):
+        self.progress_panel.hide()
         self.toggle_ui_blockade(False)
 
-    def toggle_ui_blockade(self, locked):
+    def toggle_ui_blockade(self, locked, active_format_id=None):
         self.load_button.setEnabled(not locked)
         self.url_input.setEnabled(not locked)
         self.choose_folder_button.setEnabled(not locked)
-        self.table.setDisabled(locked)
+        self.format_grid.set_locked(locked, active_format_id)
+
+        if locked:
+            effect = QGraphicsOpacityEffect(self.source_panel)
+            effect.setOpacity(0.55)
+            self.source_panel.setGraphicsEffect(effect)
+        else:
+            self.source_panel.setGraphicsEffect(None)
 
     def is_video_or_audio_format(self, video_format):
         # Skips formats that are not real media, e.g. YouTube storyboards
@@ -297,6 +430,51 @@ class MainWindow(QWidget):
         protocol = video_format.get("protocol", "")
 
         return protocol.startswith(("http", "m3u8"))
+
+    def describe_format(self, video_format, duration):
+        content = self.describe_content(video_format)
+        ext = video_format.get("ext", "")
+
+        width = video_format.get("width")
+        height = video_format.get("height")
+
+        if width and height:
+            sub = f"{width}×{height} · {ext}"
+        elif video_format.get("vcodec") != "none" and video_format.get("resolution"):
+            sub = f"{video_format['resolution']} · {ext}"
+        else:
+            sub = ext
+
+        return {
+            "format_id": video_format["format_id"],
+            "label": self.describe_label(video_format),
+            "sub": sub,
+            "content": content,
+            "kind": CONTENT_KINDS.get(content, "unknown"),
+            "size": self.describe_size(video_format, duration),
+            "height": height or 0,
+            "bitrate": video_format.get("tbr") or 0,
+        }
+
+    def describe_label(self, video_format):
+        if video_format.get("vcodec") == "none":
+            return "Audio"
+
+        height = video_format.get("height")
+
+        if height:
+            return f"{height}p"
+
+        return video_format.get("resolution") or "Nieznana"
+
+    def format_sort_key(self, format_info):
+        kind_order = {"video": 0, "both": 0, "audio": 1, "unknown": 2}
+
+        return (
+            kind_order[format_info["kind"]],
+            -format_info["height"],
+            -format_info["bitrate"],
+        )
 
     def describe_content(self, video_format):
         video_codec = video_format.get("vcodec")
