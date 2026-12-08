@@ -21,10 +21,11 @@ class DownloadWorker(QThread):
     download_succeeded = Signal()
     error = Signal(str)
 
-    def __init__(self, url, format_id):
+    def __init__(self, url, format_id, output_folder):
         super().__init__()
         self.url = url
         self.format_id = format_id
+        self.output_folder = output_folder
 
     def run(self):
         try:
@@ -43,6 +44,7 @@ class DownloadWorker(QThread):
                     yt_dlp_path,
                     "-f", f"{self.format_id}+bestaudio/{self.format_id}",
                     "--no-playlist",
+                    "-P", self.output_folder,
                     "--downloader", "ffmpeg",
                     "--hls-use-mpegts",
                     "--ffmpeg-location", ffmpeg_path,

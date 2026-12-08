@@ -2,6 +2,8 @@ import os
 
 from PySide6.QtCore import (
     Qt,
+    QDir,
+    QStandardPaths,
 )
 
 from PySide6.QtWidgets import (
@@ -14,6 +16,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QProgressBar,
+    QFileDialog,
 )
 
 from PySide6.QtGui import (
@@ -53,6 +56,21 @@ class MainWindow(QWidget):
 
         top_layout.addWidget(self.url_input)
         top_layout.addWidget(self.load_button)
+
+        # Output folder layout
+        output_folder_layout = QHBoxLayout()
+
+        self.output_folder_input = QLineEdit(self.default_output_folder())
+        self.output_folder_input.setReadOnly(True)
+
+        self.choose_folder_button = QPushButton("Wybierz folder")
+        self.choose_folder_button.clicked.connect(
+            lambda: self.choose_output_folder()
+        )
+
+        output_folder_layout.addWidget(QLabel("Zapisz w:"))
+        output_folder_layout.addWidget(self.output_folder_input)
+        output_folder_layout.addWidget(self.choose_folder_button)
 
         # Success box
         self.success_box = QLabel()
@@ -97,6 +115,7 @@ class MainWindow(QWidget):
         ])
 
         layout.addLayout(top_layout)
+        layout.addLayout(output_folder_layout)
         layout.addWidget(self.error_box)
         layout.addWidget(self.success_box)
         layout.addWidget(self.progress_bar)
@@ -104,6 +123,23 @@ class MainWindow(QWidget):
         layout.addWidget(self.table)
 
         self.setLayout(layout)
+
+    def default_output_folder(self):
+        # System "Downloads" folder, e.g. C:\Users\<user>\Downloads
+        folder = QStandardPaths.writableLocation(QStandardPaths.DownloadLocation)
+
+        return QDir.toNativeSeparators(folder)
+
+    def choose_output_folder(self):
+        folder = QFileDialog.getExistingDirectory(
+            self,
+            "Wybierz folder do zapisu",
+            self.output_folder_input.text(),
+        )
+
+        # Empty when the dialog was closed without choosing a folder
+        if folder:
+            self.output_folder_input.setText(QDir.toNativeSeparators(folder))
 
     def show_error(self, text):
         self.error_box.setText(text)
@@ -218,7 +254,8 @@ class MainWindow(QWidget):
 
         self.worker = DownloadWorker(
             self.url_input.text(),
-            format_id
+            format_id,
+            self.output_folder_input.text(),
         )
 
         self.worker.progress.connect(
@@ -240,7 +277,9 @@ class MainWindow(QWidget):
         print(f"Pobieranie: {format_id}")
 
     def on_download_succeeded(self):
-        self.success_box.setText("Pobieranie zakończone")
+        self.success_box.setText(
+            f"Pobieranie zakończone. Plik zapisano w folderze: {self.output_folder_input.text()}"
+        )
         self.success_box.show()
 
     def on_download_thread_finished(self):
@@ -249,6 +288,7 @@ class MainWindow(QWidget):
     def toggle_ui_blockade(self, locked):
         self.load_button.setEnabled(not locked)
         self.url_input.setEnabled(not locked)
+        self.choose_folder_button.setEnabled(not locked)
         self.table.setDisabled(locked)
 
     def is_video_or_audio_format(self, video_format):
