@@ -18,18 +18,20 @@ from PySide6.QtWidgets import (
 
 import theme
 
+from format_info import FormatInfo
+
 
 class FormatCard(QFrame):
     """One quality card: label, resolution, content pill, size, ID and the download button."""
 
     download_requested = Signal(str)
 
-    def __init__(self, format_info, best=False):
+    def __init__(self, format_info: FormatInfo, best=False):
         super().__init__()
 
-        self.format_id = format_info["format_id"]
-        self.label = format_info["label"]
-        self.kind = format_info["kind"]
+        self.format_id = format_info.format_id
+        self.label = format_info.label
+        self.kind = format_info.kind
 
         self.setObjectName("FormatCard")
         self.setProperty("best", "true" if best else "false")
@@ -44,7 +46,7 @@ class FormatCard(QFrame):
         title_row = QHBoxLayout()
         title_row.setSpacing(8)
 
-        label = QLabel(format_info["label"])
+        label = QLabel(format_info.label)
         label.setObjectName("CardLabel")
         title_row.addWidget(label)
         title_row.addStretch()
@@ -57,19 +59,19 @@ class FormatCard(QFrame):
             tag.setToolTip("Najwyższa dostępna jakość obrazu")
             title_row.addWidget(tag)
 
-        sub = QLabel(format_info["sub"])
-        sub.setObjectName("Mono")
+        detail = QLabel(format_info.detail)
+        detail.setObjectName("Mono")
 
         heading = QVBoxLayout()
         heading.setSpacing(2)
         heading.addLayout(title_row)
-        heading.addWidget(sub)
+        heading.addWidget(detail)
 
         layout.addLayout(heading)
 
         # Content pill ("Tylko obraz" / "Obraz + dźwięk" / "Tylko dźwięk")
         pill_row = QHBoxLayout()
-        pill_row.addWidget(make_pill(format_info["content"], self.kind))
+        pill_row.addWidget(make_pill(format_info.content, self.kind))
         pill_row.addStretch()
 
         layout.addLayout(pill_row)
@@ -78,7 +80,7 @@ class FormatCard(QFrame):
         divider = QFrame()
         divider.setObjectName("Divider")
 
-        size = QLabel(format_info["size"])
+        size = QLabel(format_info.size)
         size.setObjectName("CardSize")
 
         format_id = QLabel(self.format_id)

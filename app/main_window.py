@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 import theme
 
+from format_info import FormatInfo
 from widgets.format_cards import FormatCard, FormatGrid
 from widgets.panels import EmptyState, ProgressPanel, StatusBanner
 from workers.download_worker import DownloadWorker
@@ -334,18 +335,18 @@ class MainWindow(QWidget):
         formats.sort(key=self.format_sort_key)
 
         best_format_id = next(
-            (format["format_id"] for format in formats if format["kind"] in ("video", "both")),
+            (format.format_id for format in formats if format.kind in ("video", "both")),
             None,
         )
 
         cards = []
 
         for format_info in formats:
-            card = FormatCard(format_info, best=format_info["format_id"] == best_format_id)
+            card = FormatCard(format_info, best=format_info.format_id == best_format_id)
             card.download_requested.connect(self.download_format)
             cards.append(card)
 
-            self.formats[format_info["format_id"]] = format_info
+            self.formats[format_info.format_id] = format_info
 
         self.empty_state.hide()
         self.format_grid.show()
@@ -355,17 +356,18 @@ class MainWindow(QWidget):
         self.count_badge.show()
 
     def download_format(self, format_id):
-        format_info = self.formats.get(format_id, {})
+        # Cards and self.formats are filled together, so every card's ID is here
+        format_info = self.formats[format_id]
 
         details = format_id
 
         # The worker downloads "<format>+bestaudio", so video-only formats get sound
-        if format_info.get("kind") == "video":
+        if format_info.kind == "video":
             details += " + najlepszy dźwięk"
 
         self.hide_status()
         self.progress_panel.start(
-            format_info.get("label", format_id),
+            format_info.label,
             details,
             self.output_folder_input.text(),
         )
@@ -431,7 +433,7 @@ class MainWindow(QWidget):
 
         return protocol.startswith(("http", "m3u8"))
 
-    def describe_format(self, video_format, duration):
+    def describe_format(self, video_format, duration) -> FormatInfo:
         content = self.describe_content(video_format)
         ext = video_format.get("ext", "")
 
@@ -439,22 +441,22 @@ class MainWindow(QWidget):
         height = video_format.get("height")
 
         if width and height:
-            sub = f"{width}×{height} · {ext}"
+            detail = f"{width}×{height} · {ext}"
         elif video_format.get("vcodec") != "none" and video_format.get("resolution"):
-            sub = f"{video_format['resolution']} · {ext}"
+            detail = f"{video_format['resolution']} · {ext}"
         else:
-            sub = ext
+            detail = ext
 
-        return {
-            "format_id": video_format["format_id"],
-            "label": self.describe_label(video_format),
-            "sub": sub,
-            "content": content,
-            "kind": CONTENT_KINDS.get(content, "unknown"),
-            "size": self.describe_size(video_format, duration),
-            "height": height or 0,
-            "bitrate": video_format.get("tbr") or 0,
-        }
+        return FormatInfo(
+            format_id=video_format["format_id"],
+            label=self.describe_label(video_format),
+            detail=detail,
+            content=content,
+            kind=CONTENT_KINDS.get(content, "unknown"),
+            size=self.describe_size(video_format, duration),
+            height=height or 0,
+            bitrate=video_format.get("tbr") or 0,
+        )
 
     def describe_label(self, video_format):
         if video_format.get("vcodec") == "none":
@@ -467,13 +469,13 @@ class MainWindow(QWidget):
 
         return video_format.get("resolution") or "Nieznana"
 
-    def format_sort_key(self, format_info):
+    def format_sort_key(self, format_info: FormatInfo):
         kind_order = {"video": 0, "both": 0, "audio": 1, "unknown": 2}
 
         return (
-            kind_order[format_info["kind"]],
-            -format_info["height"],
-            -format_info["bitrate"],
+            kind_order[format_info.kind],
+            -format_info.height,
+            -format_info.bitrate,
         )
 
     def describe_content(self, video_format):
