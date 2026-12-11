@@ -19,7 +19,6 @@ QLabel#LogoTile {
     border-radius: 10px;
 }
 QLabel#AppTitle {
-    font-family: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI";
     font-size: 17px;
     font-weight: 600;
 }
@@ -48,7 +47,7 @@ QLineEdit {
     padding: 0 10px;
     min-height: 46px;
     color: $TEXT;
-    font-family: "JetBrains Mono", "Cascadia Mono", "Consolas";
+    font-family: "Consolas";
     font-size: 13px;
     selection-background-color: $ACCENT_LINE;
     selection-color: $TEXT;
@@ -101,7 +100,6 @@ QPushButton#Primary[downloading="true"]:disabled, QPushButton#Secondary[download
 }
 
 QLabel#SectionTitle {
-    font-family: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI";
     font-size: 16px;
     font-weight: 600;
 }
@@ -112,7 +110,7 @@ QLabel#CountBadge {
     padding: 0 8px;
     min-height: 20px;
     color: $MUTED;
-    font-family: "JetBrains Mono", "Cascadia Mono", "Consolas";
+    font-family: "Consolas";
     font-size: 12px;
 }
 
@@ -136,12 +134,12 @@ QLabel#Muted {
 
 QLabel#Mono {
     color: $MUTED;
-    font-family: "JetBrains Mono", "Cascadia Mono", "Consolas";
+    font-family: "Consolas";
     font-size: 13px;
 }
 QLabel#MonoFaint {
     color: $FAINT;
-    font-family: "JetBrains Mono", "Cascadia Mono", "Consolas";
+    font-family: "Consolas";
     font-size: 12px;
 }
 
@@ -157,7 +155,6 @@ QFrame#FormatCard[best="true"] {
     border-color: $ACCENT_LINE;
 }
 QLabel#CardLabel {
-    font-family: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI";
     font-size: 28px;
     font-weight: 600;
 }
@@ -171,7 +168,7 @@ QLabel#BestTag {
     font-weight: 600;
 }
 QLabel#CardSize {
-    font-family: "JetBrains Mono", "Cascadia Mono", "Consolas";
+    font-family: "Consolas";
     font-size: 14px;
 }
 QFrame#Divider {
@@ -211,7 +208,7 @@ QLabel#ProgressTitle {
 }
 QLabel#Percent {
     color: $ACCENT;
-    font-family: "JetBrains Mono", "Cascadia Mono", "Consolas";
+    font-family: "Consolas";
     font-size: 32px;
     font-weight: 500;
 }
@@ -255,7 +252,7 @@ QLabel#ErrorDetails {
     border-radius: 8px;
     padding: 10px 12px;
     color: #FFB49A;
-    font-family: "JetBrains Mono", "Cascadia Mono", "Consolas";
+    font-family: "Consolas";
     font-size: 12px;
 }
 

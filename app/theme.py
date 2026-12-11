@@ -12,7 +12,6 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QFont,
-    QFontDatabase,
     QIcon,
     QPainter,
     QPixmap,
@@ -49,20 +48,9 @@ PILL_DOT_COLORS = {
     "unknown": FAINT,
 }
 
-# Font families; the first installed one wins (see apply_theme).
-# Inter, Space Grotesk and JetBrains Mono can be put into assets/fonts
-# (.ttf / .otf), otherwise Windows fonts are used.
-FONT_CANDIDATES = {
-    "body": ["Inter", "Segoe UI Variable Text", "Segoe UI"],
-    "heading": ["Space Grotesk", "Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI"],
-    "mono": ["JetBrains Mono", "Cascadia Mono", "Consolas"],
-}
-
-FONTS = {
-    "body": "Segoe UI",
-    "heading": "Segoe UI",
-    "mono": "Consolas",
-}
+# Fonts (both ship with every Windows version)
+FONT = "Segoe UI"
+FONT_MONO = "Consolas"
 
 # Stroke icons (24x24 grid)
 ICON_PATHS = {
@@ -152,33 +140,12 @@ def app_icon():
 
 def field_label_font():
     # Small uppercase labels above the inputs ("ADRES STRUMIENIA")
-    font = QFont(FONTS["body"])
+    font = QFont(FONT)
     font.setPixelSize(12)
     font.setWeight(QFont.Medium)
     font.setLetterSpacing(QFont.AbsoluteSpacing, 0.7)
 
     return font
-
-
-def load_bundled_fonts():
-    fonts_dir = BASE_DIR / "assets" / "fonts"
-
-    if not fonts_dir.is_dir():
-        return
-
-    for font_file in fonts_dir.iterdir():
-        if font_file.suffix.lower() in (".ttf", ".otf"):
-            QFontDatabase.addApplicationFont(str(font_file))
-
-
-def resolve_fonts():
-    installed = set(QFontDatabase.families())
-
-    for role, candidates in FONT_CANDIDATES.items():
-        FONTS[role] = next(
-            (family for family in candidates if family in installed),
-            candidates[-1],
-        )
 
 
 def build_stylesheet():
@@ -205,10 +172,7 @@ def build_stylesheet():
 
 
 def apply_theme(app):
-    load_bundled_fonts()
-    resolve_fonts()
-
-    font = QFont(FONTS["body"])
+    font = QFont(FONT)
     font.setPixelSize(14)
     app.setFont(font)
 

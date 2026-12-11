@@ -124,7 +124,7 @@ class StatusBanner(QFrame):
         self.title.setText("Pobieranie zakończone")
         self.body.setText(
             "Plik zapisano w folderze: "
-            f'<span style="font-family:\'{theme.FONTS["mono"]}\'; color:{theme.TEXT}">{escape(folder)}</span>'
+            f'<span style="font-family:\'{theme.FONT_MONO}\'; color:{theme.TEXT}">{escape(folder)}</span>'
         )
         self.body.show()
         self.details.hide()
