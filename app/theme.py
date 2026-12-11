@@ -1,6 +1,7 @@
 """Dark, technical theme of the application: colors, fonts, icons and QSS."""
 
 from pathlib import Path
+from string import Template
 
 from PySide6.QtCore import (
     Qt,
@@ -41,11 +42,11 @@ ON_ACCENT = "#0E1013"
 ERROR = "#FF8A65"
 
 # Pill colors per content kind: (background, text, dot)
-PILL_COLORS = {
-    "video": ("#1F2740", "#B4C4FF", "#7A95FF"),
-    "both": ("#252A31", TEXT, ACCENT),
-    "audio": ("#36281A", "#FFC48A", "#FF9F43"),
-    "unknown": ("#252A31", MUTED, FAINT),
+PILL_DOT_COLORS = {
+    "video": "#7A95FF",
+    "both": ACCENT,
+    "audio": "#FF9F43",
+    "unknown": FAINT,
 }
 
 # Font families; the first installed one wins (see apply_theme).
@@ -180,149 +181,27 @@ def resolve_fonts():
         )
 
 
-STYLESHEET = """
-QWidget#Root { background: @BG; }
-QWidget#Body { background: @BG; }
-QLabel { color: @TEXT; background: transparent; }
-
-QFrame#Header { background: @HEADER; border: none; border-bottom: 1px solid @LINE; }
-QLabel#LogoTile { background: @ACCENT_SOFT; border-radius: 10px; }
-QLabel#AppTitle { font-family: "@HEADING"; font-size: 17px; font-weight: 600; }
-
-QScrollArea { background: @BG; border: none; }
-
-QFrame#Panel { background: @SURFACE; border: 1px solid @LINE; border-radius: 14px; }
-QFrame#Panel[active="true"] { border-color: @ACCENT_LINE; }
-QLabel#FieldLabel { color: @MUTED; }
-
-QLineEdit {
-    background: @BG;
-    border: 1px solid @LINE_STRONG;
-    border-radius: 10px;
-    padding: 0 10px;
-    min-height: 46px;
-    color: @TEXT;
-    font-family: "@MONO";
-    font-size: 13px;
-    selection-background-color: @ACCENT_LINE;
-    selection-color: @TEXT;
-}
-QLineEdit:focus { border-color: @FAINT; }
-QLineEdit:disabled { color: @FAINT; }
-
-QPushButton {
-    min-height: 46px;
-    border-radius: 10px;
-    padding: 0 18px;
-    font-size: 14px;
-}
-QPushButton#Primary { background: @ACCENT; color: @ON_ACCENT; border: none; font-weight: 600; padding: 0 20px; }
-QPushButton#Primary:hover { background: @ACCENT_HOVER; }
-QPushButton#Primary:disabled { background: #3B4719; color: #7C8A4A; }
-QPushButton#Secondary { background: @SURFACE_2; color: @TEXT; border: 1px solid @LINE_STRONG; font-weight: 500; }
-QPushButton#Secondary:hover { background: #232830; border-color: #3A404A; }
-QPushButton#Secondary:disabled { background: #181B20; color: #5D6570; }
-QPushButton#Primary[downloading="true"]:disabled, QPushButton#Secondary[downloading="true"]:disabled { background: @ACCENT_SOFT; color: @ACCENT; border: 1px solid @ACCENT_LINE; }
-
-QLabel#SectionTitle { font-family: "@HEADING"; font-size: 16px; font-weight: 600; }
-QLabel#CountBadge {
-    background: @SURFACE_2;
-    border: 1px solid @LINE_STRONG;
-    border-radius: 11px;
-    padding: 0 8px;
-    min-height: 20px;
-    color: @MUTED;
-    font-family: "@MONO";
-    font-size: 12px;
-}
-
-QFrame#EmptyState { background: @HEADER; border: 1px dashed @LINE_STRONG; border-radius: 14px; }
-QLabel#EmptyIcon { background: @SURFACE_2; border-radius: 28px; }
-QLabel#EmptyTitle { font-size: 16px; font-weight: 600; }
-QLabel#Muted { color: @MUTED; font-size: 14px; }
-
-QLabel#Mono { color: @MUTED; font-family: "@MONO"; font-size: 13px; }
-QLabel#MonoFaint { color: @FAINT; font-family: "@MONO"; font-size: 12px; }
-
-QFrame#FormatCard { background: @SURFACE; border: 1px solid @LINE; border-radius: 14px; }
-QFrame#FormatCard:hover { border-color: #3A404A; }
-QFrame#FormatCard[best="true"] { border-color: @ACCENT_LINE; }
-QLabel#CardLabel { font-family: "@HEADING"; font-size: 28px; font-weight: 600; }
-QLabel#BestTag {
-    color: @ACCENT;
-    border: 1px solid @ACCENT_LINE;
-    border-radius: 11px;
-    padding: 0 8px;
-    min-height: 20px;
-    font-size: 11px;
-    font-weight: 600;
-}
-QLabel#CardSize { font-family: "@MONO"; font-size: 14px; }
-QFrame#Divider { background: @LINE; border: none; min-height: 1px; max-height: 1px; }
-
-QLabel#Pill { border-radius: 12px; padding: 0 10px; min-height: 24px; font-size: 12px; font-weight: 500; }
-QLabel#Pill[kind="video"] { background: #1F2740; color: #B4C4FF; }
-QLabel#Pill[kind="both"] { background: #252A31; color: @TEXT; }
-QLabel#Pill[kind="audio"] { background: #36281A; color: #FFC48A; }
-QLabel#Pill[kind="unknown"] { background: #252A31; color: @MUTED; }
-
-QLabel#ProgressTitle { font-size: 16px; font-weight: 600; }
-QLabel#Percent { color: @ACCENT; font-family: "@MONO"; font-size: 32px; font-weight: 500; }
-QProgressBar { background: @LINE; border: none; border-radius: 4px; min-height: 8px; max-height: 8px; }
-QProgressBar::chunk { background: @ACCENT; border-radius: 4px; }
-
-QFrame#Banner[kind="success"] { background: @SURFACE; border: 1px solid @ACCENT_LINE; border-radius: 14px; }
-QFrame#Banner[kind="error"] { background: #1B1413; border: 1px solid #5A2E22; border-radius: 14px; }
-QLabel#BannerIcon[kind="success"] { background: @ACCENT_SOFT; border-radius: 16px; }
-QLabel#BannerIcon[kind="error"] { background: #3A1E17; border-radius: 16px; }
-QLabel#BannerTitle { font-size: 15px; font-weight: 600; }
-QLabel#ErrorDetails {
-    background: @BG;
-    border: 1px solid @LINE_STRONG;
-    border-radius: 8px;
-    padding: 10px 12px;
-    color: #FFB49A;
-    font-family: "@MONO";
-    font-size: 12px;
-}
-
-QScrollBar:vertical { background: transparent; width: 10px; margin: 4px 2px; }
-QScrollBar::handle:vertical { background: @LINE_STRONG; border-radius: 3px; min-height: 32px; }
-QScrollBar::handle:vertical:hover { background: #3A404A; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
-
-QToolTip { background: @SURFACE_2; color: @TEXT; border: 1px solid @LINE_STRONG; padding: 4px 8px; }
-"""
-
-
 def build_stylesheet():
     tokens = {
-        "@ACCENT_HOVER": ACCENT_HOVER,
-        "@ACCENT_SOFT": ACCENT_SOFT,
-        "@ACCENT_LINE": ACCENT_LINE,
-        "@ACCENT": ACCENT,
-        "@ON_ACCENT": ON_ACCENT,
-        "@HEADER": HEADER,
-        "@SURFACE_2": SURFACE_2,
-        "@SURFACE": SURFACE,
-        "@LINE_STRONG": LINE_STRONG,
-        "@LINE": LINE,
-        "@TEXT": TEXT,
-        "@MUTED": MUTED,
-        "@FAINT": FAINT,
-        "@BG": BG,
-        "@HEADING": FONTS["heading"],
-        "@MONO": FONTS["mono"],
+        "BG": BG,
+        "HEADER": HEADER,
+        "SURFACE": SURFACE,
+        "SURFACE_2": SURFACE_2,
+        "LINE": LINE,
+        "LINE_STRONG": LINE_STRONG,
+        "TEXT": TEXT,
+        "MUTED": MUTED,
+        "FAINT": FAINT,
+        "ACCENT": ACCENT,
+        "ACCENT_HOVER": ACCENT_HOVER,
+        "ACCENT_SOFT": ACCENT_SOFT,
+        "ACCENT_LINE": ACCENT_LINE,
+        "ON_ACCENT": ON_ACCENT,
     }
 
-    stylesheet = STYLESHEET
+    stylesheet = (BASE_DIR / "assets" / "style.qss").read_text(encoding="utf-8")
 
-    # Longer tokens first, so "@ACCENT" doesn't break "@ACCENT_LINE"
-    for token in sorted(tokens, key=len, reverse=True):
-        stylesheet = stylesheet.replace(token, tokens[token])
-
-    return stylesheet
+    return Template(stylesheet).substitute(tokens)
 
 
 def apply_theme(app):

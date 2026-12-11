@@ -208,7 +208,7 @@ class FormatGrid(QWidget):
 
 
 def make_pill(text, kind):
-    background, color, dot = theme.PILL_COLORS.get(kind, theme.PILL_COLORS["unknown"])
+    dot = theme.PILL_DOT_COLORS.get(kind, theme.PILL_DOT_COLORS["unknown"])
 
     pill = QLabel(f'<span style="color:{dot}">●</span>&nbsp;&nbsp;{text}')
     pill.setObjectName("Pill")
