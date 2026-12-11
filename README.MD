@@ -28,6 +28,13 @@ pip install -r requirements.txt
 python app/main.py
 ```
 
+### Run tests
+
+```shell
+pip install -r requirements-dev.txt
+pytest
+```
+
 ### Download yt-dlp.exe and ffmpeg.exe
 
 1. https://github.com/yt-dlp/yt-dlp/releases
