@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 import theme
 
-from format_info import FormatInfo
+from format_info import FormatInfo, format_sort_key, is_video_or_audio_format
 from widgets.format_cards import FormatCard, FormatGrid
 from widgets.panels import EmptyState, ProgressPanel, StatusBanner
 from workers.download_worker import DownloadWorker
@@ -30,13 +30,6 @@ from workers.format_loader import FormatLoaderThread
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-
-# Content kinds used by the cards' pills
-CONTENT_KINDS = {
-    "Tylko obraz": "video",
-    "Obraz + dźwięk": "both",
-    "Tylko dźwięk": "audio",
-}
 
 class MainWindow(QWidget):
     def __init__(self):
@@ -320,9 +313,8 @@ class MainWindow(QWidget):
         formats = []
 
         for video_format in video_info.get("formats", []):
-            if self.is_video_or_audio_format(video_format):
-                format_info = self.describe_format(video_format, duration)
-                formats.append(format_info)
+            if is_video_or_audio_format(video_format):
+                formats.append(FormatInfo.from_yt_dlp(video_format, duration))
 
         if not formats:
             self.empty_state.set_message(
@@ -332,7 +324,7 @@ class MainWindow(QWidget):
             return
 
         # Best quality first: video by height and bitrate, then audio
-        formats.sort(key=self.format_sort_key)
+        formats.sort(key=format_sort_key)
 
         best_format_id = next(
             (format.format_id for format in formats if format.kind in ("video", "both")),
@@ -425,98 +417,3 @@ class MainWindow(QWidget):
             self.source_panel.setGraphicsEffect(effect)
         else:
             self.source_panel.setGraphicsEffect(None)
-
-    def is_video_or_audio_format(self, video_format):
-        # Skips formats that are not real media, e.g. YouTube storyboards
-        # (thumbnail previews downloaded with the "mhtml" protocol)
-        protocol = video_format.get("protocol", "")
-
-        return protocol.startswith(("http", "m3u8"))
-
-    def describe_format(self, video_format, duration) -> FormatInfo:
-        content = self.describe_content(video_format)
-        ext = video_format.get("ext", "")
-
-        width = video_format.get("width")
-        height = video_format.get("height")
-
-        if width and height:
-            detail = f"{width}×{height} · {ext}"
-        elif video_format.get("vcodec") != "none" and video_format.get("resolution"):
-            detail = f"{video_format['resolution']} · {ext}"
-        else:
-            detail = ext
-
-        return FormatInfo(
-            format_id=video_format["format_id"],
-            label=self.describe_label(video_format),
-            detail=detail,
-            content=content,
-            kind=CONTENT_KINDS.get(content, "unknown"),
-            size=self.describe_size(video_format, duration),
-            height=height or 0,
-            bitrate=video_format.get("tbr") or 0,
-        )
-
-    def describe_label(self, video_format):
-        if video_format.get("vcodec") == "none":
-            return "Audio"
-
-        height = video_format.get("height")
-
-        if height:
-            return f"{height}p"
-
-        return video_format.get("resolution") or "Nieznana"
-
-    def format_sort_key(self, format_info: FormatInfo):
-        kind_order = {"video": 0, "both": 0, "audio": 1, "unknown": 2}
-
-        return (
-            kind_order[format_info.kind],
-            -format_info.height,
-            -format_info.bitrate,
-        )
-
-    def describe_content(self, video_format):
-        video_codec = video_format.get("vcodec")
-        audio_codec = video_format.get("acodec")
-
-        if video_codec == "none":
-            return "Tylko dźwięk"
-
-        if audio_codec == "none":
-            return "Tylko obraz"
-
-        if video_codec and audio_codec:
-            return "Obraz + dźwięk"
-
-        return "Nieznana"
-
-    def describe_size(self, video_format, duration):
-        if video_format.get("filesize"):
-            return self.format_bytes(video_format["filesize"])
-
-        if video_format.get("filesize_approx"):
-            return "~" + self.format_bytes(video_format["filesize_approx"])
-
-        # For streams (e.g. HLS) yt-dlp often knows only the bitrate,
-        # so we estimate the size the same way "yt-dlp -F" does
-        bitrate_kbps = video_format.get("tbr")
-
-        if bitrate_kbps and duration:
-            bytes_per_second = bitrate_kbps * 1000 / 8
-            return "~" + self.format_bytes(bytes_per_second * duration)
-
-        return "Nieznany"
-
-    def format_bytes(self, size_in_bytes):
-        size = float(size_in_bytes)
-
-        for unit in ("B", "KiB", "MiB", "GiB"):
-            if size < 1024:
-                return f"{size:.2f} {unit}"
-
-            size /= 1024
-
-        return f"{size:.2f} TiB"
