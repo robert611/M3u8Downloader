@@ -156,7 +156,7 @@ class MainWindow(QWidget):
         self.load_button = QPushButton(" Pokaż formaty")
         self.load_button.setObjectName("Primary")
         self.load_button.setCursor(Qt.PointingHandCursor)
-        self.load_button.setIcon(theme.icon("layers", theme.ON_ACCENT, stroke=2))
+        self.load_button.setIcon(theme.icon("layers", theme.ON_ACCENT))
         self.load_button.setIconSize(QSize(18, 18))
         self.load_button.clicked.connect(
             lambda: self.load_formats()

@@ -52,18 +52,7 @@ PILL_DOT_COLORS = {
 FONT = "Segoe UI"
 FONT_MONO = "Consolas"
 
-# Stroke icons (24x24 grid)
-ICON_PATHS = {
-    "link": '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>'
-            '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
-    "folder": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-    "layers": '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
-    "download": '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
-    "film": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
-    "check": '<path d="m5 12 5 5 9-10"/>',
-    "alert": '<path d="M12 7v6"/><path d="M12 17h.01"/><circle cx="12" cy="12" r="9"/>',
-}
-
+ICONS_DIR = BASE_DIR / "assets" / "icons"
 
 def svg_pixmap(svg_text, size, scale=2):
     renderer = QSvgRenderer(QByteArray(svg_text.encode("utf-8")))
@@ -80,25 +69,20 @@ def svg_pixmap(svg_text, size, scale=2):
     return pixmap
 
 
-def icon_svg(name, color, stroke=1.75):
-    return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
-        f'stroke="{color}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round">'
-        f'{ICON_PATHS[name]}</svg>'
-    )
+def icon_pixmap(name, color, size=18):
+    # Icons in assets/icons draw with stroke="currentColor", painted here in the requested color
+    svg_text = (ICONS_DIR / f"{name}.svg").read_text(encoding="utf-8")
+
+    return svg_pixmap(svg_text.replace("currentColor", color), size)
 
 
-def icon_pixmap(name, color, size=18, stroke=1.75):
-    return svg_pixmap(icon_svg(name, color, stroke), size)
-
-
-def icon(name, color, size=18, stroke=1.75):
-    return QIcon(icon_pixmap(name, color, size, stroke))
+def icon(name, color, size=18):
+    return QIcon(icon_pixmap(name, color, size))
 
 
 def logo_pixmap(size=20, color=ACCENT):
     # Application icon (assets/icons/small-icon.svg) painted in the accent color
-    svg_text = (BASE_DIR / "assets" / "icons" / "small-icon.svg").read_text(encoding="utf-8")
+    svg_text = (ICONS_DIR / "small-icon.svg").read_text(encoding="utf-8")
     svg_text = svg_text.replace('fill="white"', f'fill="{color}"')
 
     return svg_pixmap(svg_text, size)
@@ -107,7 +91,7 @@ def logo_pixmap(size=20, color=ACCENT):
 def app_icon():
     # Window / taskbar icon: accent camera on a dark rounded tile,
     # readable on both light and dark title bars
-    svg_text = (BASE_DIR / "assets" / "icons" / "small-icon.svg").read_text(encoding="utf-8")
+    svg_text = (ICONS_DIR / "small-icon.svg").read_text(encoding="utf-8")
     svg_text = svg_text.replace('fill="white"', f'fill="{ACCENT}"')
 
     renderer = QSvgRenderer(QByteArray(svg_text.encode("utf-8")))

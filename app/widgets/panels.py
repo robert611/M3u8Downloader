@@ -120,7 +120,7 @@ class StatusBanner(QFrame):
 
     def show_success(self, folder):
         self.set_kind("success")
-        self.icon.setPixmap(theme.icon_pixmap("check", theme.ACCENT, size=18, stroke=2.25))
+        self.icon.setPixmap(theme.icon_pixmap("check", theme.ACCENT, size=18))
         self.title.setText("Pobieranie zakończone")
         self.body.setText(
             "Plik zapisano w folderze: "
@@ -132,7 +132,7 @@ class StatusBanner(QFrame):
 
     def show_error(self, title, details=""):
         self.set_kind("error")
-        self.icon.setPixmap(theme.icon_pixmap("alert", theme.ERROR, size=18, stroke=2))
+        self.icon.setPixmap(theme.icon_pixmap("alert", theme.ERROR, size=18))
         self.title.setText(title)
         self.body.hide()
         self.details.setText(details)

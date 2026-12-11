@@ -100,7 +100,7 @@ class FormatCard(QFrame):
 
         # Download button: the best quality gets the accent button
         self.button_icon = theme.icon(
-            "download", theme.ON_ACCENT if best else theme.TEXT, size=16, stroke=2
+            "download", theme.ON_ACCENT if best else theme.TEXT, size=16
         )
 
         self.button = QPushButton(" Pobierz")
@@ -119,7 +119,7 @@ class FormatCard(QFrame):
         self.button.setText(" W toku…" if downloading else " Pobierz")
         self.button.setEnabled(not downloading)
         self.button.setIcon(
-            theme.icon("download", theme.ACCENT, size=16, stroke=2)
+            theme.icon("download", theme.ACCENT, size=16)
             if downloading else self.button_icon
         )
         self.button.setProperty("downloading", "true" if downloading else "false")
