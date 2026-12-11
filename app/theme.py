@@ -109,8 +109,8 @@ def icon(name, color, size=18, stroke=1.75):
 
 
 def logo_pixmap(size=20, color=ACCENT):
-    # Application icon (assets/small-icon.svg) painted in the accent color
-    svg_text = (BASE_DIR / "assets" / "small-icon.svg").read_text(encoding="utf-8")
+    # Application icon (assets/icons/small-icon.svg) painted in the accent color
+    svg_text = (BASE_DIR / "assets" / "icons" / "small-icon.svg").read_text(encoding="utf-8")
     svg_text = svg_text.replace('fill="white"', f'fill="{color}"')
 
     return svg_pixmap(svg_text, size)
@@ -119,7 +119,7 @@ def logo_pixmap(size=20, color=ACCENT):
 def app_icon():
     # Window / taskbar icon: accent camera on a dark rounded tile,
     # readable on both light and dark title bars
-    svg_text = (BASE_DIR / "assets" / "small-icon.svg").read_text(encoding="utf-8")
+    svg_text = (BASE_DIR / "assets" / "icons" / "small-icon.svg").read_text(encoding="utf-8")
     svg_text = svg_text.replace('fill="white"', f'fill="{ACCENT}"')
 
     renderer = QSvgRenderer(QByteArray(svg_text.encode("utf-8")))
@@ -199,7 +199,7 @@ def build_stylesheet():
         "ON_ACCENT": ON_ACCENT,
     }
 
-    stylesheet = (BASE_DIR / "assets" / "style.qss").read_text(encoding="utf-8")
+    stylesheet = (BASE_DIR / "assets" / "qss" / "style.qss").read_text(encoding="utf-8")
 
     return Template(stylesheet).substitute(tokens)
 
