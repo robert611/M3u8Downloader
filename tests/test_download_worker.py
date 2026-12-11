@@ -1,0 +1,139 @@
+import io
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from workers.download_worker import BASE_DIR, FORMATS_NOT_MERGED_WARNING, DownloadWorker
+
+URL = "https://example.com/stream.m3u8"
+
+
+@pytest.fixture
+def worker():
+    """A DownloadWorker whose signals are recorded in plain lists."""
+    thread = DownloadWorker(URL, "137", "C:/Downloads")
+    thread.progresses, thread.logs, thread.errors, thread.successes = [], [], [], []
+    thread.progress.connect(thread.progresses.append)
+    thread.log.connect(thread.logs.append)
+    thread.error.connect(thread.errors.append)
+    thread.download_succeeded.connect(lambda: thread.successes.append(True))
+    return thread
+
+
+def fake_process(output_lines, returncode=0):
+    """Stands in for subprocess.Popen's result: stdout yields the given lines."""
+    process = MagicMock()
+    process.stdout = io.StringIO("".join(line + "\n" for line in output_lines))
+    process.returncode = returncode
+    return process
+
+
+# run() is called directly (not start()), so it executes synchronously in the test thread
+@patch("workers.download_worker.subprocess.Popen")
+def test_calls_yt_dlp_with_format_folder_and_url(popen_mock, worker):
+    popen_mock.return_value = fake_process([])
+
+    worker.run()
+
+    args = popen_mock.call_args.args[0]
+    assert args[0] == str(BASE_DIR / "yt-dlp.exe")
+    assert args[args.index("-f") + 1] == "137+bestaudio/137"
+    assert args[args.index("-P") + 1] == "C:/Downloads"
+    assert args[args.index("--ffmpeg-location") + 1] == str(BASE_DIR / "ffmpeg.exe")
+    assert args[-1] == URL
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_reports_yt_dlp_percent_progress_and_success(popen_mock, worker):
+    popen_mock.return_value = fake_process([
+        "[download]  43.6% of ~71.18KiB at 0.00B/s ETA Unknown",
+        "[download] 100% of 71.18KiB",
+    ])
+
+    worker.run()
+
+    assert worker.progresses == [43, 100, 100]
+    assert worker.logs == [
+        "[download]  43.6% of ~71.18KiB at 0.00B/s ETA Unknown",
+        "[download] 100% of 71.18KiB",
+    ]
+    assert worker.successes == [True]
+    assert worker.errors == []
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_reports_ffmpeg_time_progress_relative_to_duration(popen_mock, worker):
+    popen_mock.return_value = fake_process([
+        "  Duration: 00:01:40.00, start: 0.000000, bitrate: 800 kb/s",
+        "size=131kB time=00:00:25.00 bitrate=42.9kbits/s",
+        "size=262kB time=00:01:15.50 bitrate=42.9kbits/s",
+    ])
+
+    worker.run()
+
+    assert worker.progresses == [25, 75, 100]
+    assert worker.successes == [True]
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_ignores_ffmpeg_time_before_duration_is_known(popen_mock, worker):
+    popen_mock.return_value = fake_process(["size=131kB time=00:00:25.00 bitrate=42.9kbits/s"])
+
+    worker.run()
+
+    assert worker.progresses == [100]
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_emits_error_lines_when_yt_dlp_fails(popen_mock, worker):
+    popen_mock.return_value = fake_process(
+        ["[generic] Extracting URL", "ERROR: Unsupported URL", "ERROR: Second problem"],
+        returncode=1,
+    )
+
+    worker.run()
+
+    assert worker.errors == ["Pobieranie nie powiodło się.\nERROR: Unsupported URL\nERROR: Second problem"]
+    assert worker.successes == []
+    assert 100 not in worker.progresses
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_emits_generic_error_when_failure_has_no_error_lines(popen_mock, worker):
+    popen_mock.return_value = fake_process(["something went wrong"], returncode=1)
+
+    worker.run()
+
+    assert worker.errors == ["Pobieranie nie powiodło się.\nNie zidentyfikowano szczegółów błędu."]
+    assert worker.successes == []
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_emits_error_when_formats_were_not_merged(popen_mock, worker):
+    popen_mock.return_value = fake_process([
+        f"WARNING: You have requested merging of multiple formats but ffmpeg is not installed. {FORMATS_NOT_MERGED_WARNING}",
+    ])
+
+    worker.run()
+
+    assert len(worker.errors) == 1
+    assert "ffmpeg.exe" in worker.errors[0]
+    assert worker.successes == []
+    assert worker.progresses == []
+
+
+@patch("workers.download_worker.subprocess.Popen", side_effect=FileNotFoundError("yt-dlp.exe not found"))
+def test_emits_error_when_yt_dlp_is_missing(popen_mock, worker):
+    worker.run()
+
+    assert worker.errors == ["yt-dlp.exe not found"]
+    assert worker.successes == []
+
+
+@pytest.mark.parametrize("time, expected", [
+    ("00:00:00.00", 0),
+    ("00:00:03.50", 3.5),
+    ("01:02:03.25", 3723.25),
+])
+def test_time_to_seconds(worker, time, expected):
+    assert worker.time_to_seconds(time) == expected
