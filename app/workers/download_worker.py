@@ -20,6 +20,19 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 # (e.g. ffmpeg is missing) and leaves them as two separate files
 FORMATS_NOT_MERGED_WARNING = "The formats won't be merged"
 
+def free_path(folder, name):
+    """folder/name if it's free, otherwise the first free "stem (n).ext", like browsers do."""
+    stem, ext = os.path.splitext(name)
+    path = os.path.join(folder, name)
+    number = 1
+
+    while os.path.exists(path):
+        path = os.path.join(folder, f"{stem} ({number}){ext}")
+        number += 1
+
+    return path
+
+
 class DownloadWorker(QThread):
     progress = Signal(int)
     log = Signal(str)
@@ -38,6 +51,8 @@ class DownloadWorker(QThread):
 
     def run(self):
         temp_folder = None
+        # Set while a finished download is still in temp_folder, so it is never deleted
+        finished_files_in_temp_folder = False
 
         try:
             yt_dlp_path = os.path.join(
@@ -52,8 +67,9 @@ class DownloadWorker(QThread):
 
             os.makedirs(self.output_folder, exist_ok=True)
 
-            # yt-dlp keeps .part and not yet merged files here and moves only finished
-            # files to output_folder, so deleting this folder deletes every partial file.
+            # yt-dlp downloads only here, so deleting this folder deletes every partial file.
+            # Being empty, it also stops yt-dlp from skipping a file that already exists in
+            # output_folder; move_to_output_folder() then saves it as "name (1).ext".
             # Inside output_folder, so that the final move is a rename on the same drive
             temp_folder = tempfile.mkdtemp(prefix=".m3u8downloader-", dir=self.output_folder)
 
@@ -69,8 +85,7 @@ class DownloadWorker(QThread):
                         yt_dlp_path,
                         "-f", f"{self.format_id}+bestaudio/{self.format_id}",
                         "--no-playlist",
-                        "-P", self.output_folder,
-                        "-P", f"temp:{temp_folder}",
+                        "-P", temp_folder,
                         "--downloader", "ffmpeg",
                         "--hls-use-mpegts",
                         "--ffmpeg-location", ffmpeg_path,
@@ -136,6 +151,19 @@ class DownloadWorker(QThread):
                 self.error.emit(f"Pobieranie nie powiodło się.\n{reason}")
                 return
 
+            finished_files_in_temp_folder = True
+
+            try:
+                self.move_to_output_folder(temp_folder)
+            except OSError as e:
+                self.error.emit(
+                    "Nie udało się przenieść pobranego pliku do folderu docelowego.\n"
+                    f"Plik pozostał w folderze: {temp_folder}\n{e}"
+                )
+                return
+
+            finished_files_in_temp_folder = False
+
             if formats_not_merged:
                 self.error.emit(
                     "Obraz i dźwięk zostały pobrane jako osobne pliki, "
@@ -152,8 +180,14 @@ class DownloadWorker(QThread):
 
         finally:
             # Empty after a successful download; partial files after a failure or cancel
-            if temp_folder is not None:
+            if temp_folder is not None and not finished_files_in_temp_folder:
                 shutil.rmtree(temp_folder, ignore_errors=True)
+
+    def move_to_output_folder(self, temp_folder):
+        """Moves the finished file(s) to output_folder without overwriting existing ones."""
+        for name in os.listdir(temp_folder):
+            # On Windows rename fails instead of overwriting, if the name got taken meanwhile
+            os.rename(os.path.join(temp_folder, name), free_path(self.output_folder, name))
 
     def pause(self):
         self.set_suspended(True)

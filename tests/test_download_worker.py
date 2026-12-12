@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from workers.download_worker import BASE_DIR, FORMATS_NOT_MERGED_WARNING, DownloadWorker
+from workers.download_worker import BASE_DIR, FORMATS_NOT_MERGED_WARNING, DownloadWorker, free_path
 
 URL = "https://example.com/stream.m3u8"
 
@@ -41,7 +41,8 @@ def test_calls_yt_dlp_with_format_folder_and_url(popen_mock, worker):
     args = popen_mock.call_args.args[0]
     assert args[0] == str(BASE_DIR / "yt-dlp.exe")
     assert args[args.index("-f") + 1] == "137+bestaudio/137"
-    assert args[args.index("-P") + 1] == worker.output_folder
+    # yt-dlp downloads to a temp folder inside the output folder
+    assert os.path.dirname(args[args.index("-P") + 1]) == worker.output_folder
     assert args[args.index("--ffmpeg-location") + 1] == str(BASE_DIR / "ffmpeg.exe")
     assert args[-1] == URL
 
@@ -215,11 +216,9 @@ def test_pause_clicked_while_yt_dlp_starts_waits_for_the_start(popen_mock, worke
 
 
 def yt_dlp_temp_folder(popen_mock):
-    """The folder passed to yt-dlp as "-P temp:<folder>"."""
+    """The folder yt-dlp downloads to ("-P <folder>")."""
     args = popen_mock.call_args.args[0]
-    temp_paths = [arg for arg in args if arg.startswith("temp:")]
-    assert len(temp_paths) == 1
-    return temp_paths[0].removeprefix("temp:")
+    return args[args.index("-P") + 1]
 
 
 @patch("workers.download_worker.subprocess.Popen")
@@ -299,3 +298,71 @@ def test_cancel_after_download_finished_keeps_it(psutil_mock, worker):
 
     assert not worker.cancelled
     psutil_mock.Process.assert_not_called()
+
+
+def downloads_file(popen_mock, name, content="new"):
+    """Popen side effect: yt-dlp finishes with one file named name in its folder."""
+    def start_yt_dlp(*args, **kwargs):
+        with open(os.path.join(yt_dlp_temp_folder(popen_mock), name), "w") as file:
+            file.write(content)
+        return fake_process([])
+
+    return start_yt_dlp
+
+
+def read(path):
+    with open(path) as file:
+        return file.read()
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_finished_file_is_moved_to_output_folder(popen_mock, worker):
+    popen_mock.side_effect = downloads_file(popen_mock, "video [id].mp4")
+
+    worker.run()
+
+    assert os.listdir(worker.output_folder) == ["video [id].mp4"]
+    assert worker.successes == [True]
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_existing_file_is_kept_and_new_one_gets_a_number(popen_mock, worker):
+    for name in ("video [id].mp4", "video [id] (1).mp4"):
+        with open(os.path.join(worker.output_folder, name), "w") as file:
+            file.write("old")
+    popen_mock.side_effect = downloads_file(popen_mock, "video [id].mp4")
+
+    worker.run()
+
+    assert read(os.path.join(worker.output_folder, "video [id].mp4")) == "old"
+    assert read(os.path.join(worker.output_folder, "video [id] (1).mp4")) == "old"
+    assert read(os.path.join(worker.output_folder, "video [id] (2).mp4")) == "new"
+    assert len(os.listdir(worker.output_folder)) == 3
+    assert worker.successes == [True]
+
+
+@patch("workers.download_worker.os.rename", side_effect=PermissionError("file in use"))
+@patch("workers.download_worker.subprocess.Popen")
+def test_file_that_cannot_be_moved_stays_in_temp_folder(popen_mock, rename_mock, worker):
+    popen_mock.side_effect = downloads_file(popen_mock, "video [id].mp4")
+
+    worker.run()
+
+    temp_folder = yt_dlp_temp_folder(popen_mock)
+    assert os.listdir(temp_folder) == ["video [id].mp4"]
+    assert len(worker.errors) == 1
+    assert temp_folder in worker.errors[0]
+    assert worker.successes == []
+
+
+@pytest.mark.parametrize("name, taken, expected", [
+    ("a.mp4", [], "a.mp4"),
+    ("a.mp4", ["a.mp4"], "a (1).mp4"),
+    ("a.mp4", ["a.mp4", "a (1).mp4", "a (2).mp4"], "a (3).mp4"),
+    ("video.f137.mp4", ["video.f137.mp4"], "video.f137 (1).mp4"),
+])
+def test_free_path(tmp_path, name, taken, expected):
+    for taken_name in taken:
+        (tmp_path / taken_name).touch()
+
+    assert free_path(str(tmp_path), name) == str(tmp_path / expected)
