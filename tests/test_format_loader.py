@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from workers.format_loader import BASE_DIR, FormatLoaderThread
+from workers.format_loader import BASE_DIR, EXE_SUFFIX, FormatLoaderThread
 
 URL = "https://example.com/stream.m3u8"
 
@@ -41,7 +41,7 @@ def test_calls_yt_dlp_with_url(run_mock, loader):
 
     run_mock.assert_called_once()
     args = run_mock.call_args.args[0]
-    assert args == [str(BASE_DIR / "yt-dlp.exe"), "-J", "--no-playlist", URL]
+    assert args == [str(BASE_DIR / f"yt-dlp{EXE_SUFFIX}"), "-J", "--no-playlist", URL]
 
 
 @patch("workers.format_loader.subprocess.run")

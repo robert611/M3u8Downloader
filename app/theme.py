@@ -1,5 +1,6 @@
 """Dark, technical theme of the application: colors, fonts, icons and QSS."""
 
+import sys
 from pathlib import Path
 from string import Template
 
@@ -19,7 +20,8 @@ from PySide6.QtGui import (
 
 from PySide6.QtSvg import QSvgRenderer
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+# Built app (PyInstaller): assets are unpacked into sys._MEIPASS
+BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 
 # Colors
 BG = "#0E1013"

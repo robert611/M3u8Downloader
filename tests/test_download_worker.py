@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from workers.download_worker import BASE_DIR, FORMATS_NOT_MERGED_WARNING, DownloadWorker, free_path
+from workers.download_worker import BASE_DIR, EXE_SUFFIX, FORMATS_NOT_MERGED_WARNING, DownloadWorker, free_path
 
 URL = "https://example.com/stream.m3u8"
 
@@ -39,11 +39,11 @@ def test_calls_yt_dlp_with_format_folder_and_url(popen_mock, worker):
     worker.run()
 
     args = popen_mock.call_args.args[0]
-    assert args[0] == str(BASE_DIR / "yt-dlp.exe")
+    assert args[0] == str(BASE_DIR / f"yt-dlp{EXE_SUFFIX}")
     assert args[args.index("-f") + 1] == "137+bestaudio/137"
     # yt-dlp downloads to a temp folder inside the output folder
     assert os.path.dirname(args[args.index("-P") + 1]) == worker.output_folder
-    assert args[args.index("--ffmpeg-location") + 1] == str(BASE_DIR / "ffmpeg.exe")
+    assert args[args.index("--ffmpeg-location") + 1] == str(BASE_DIR / f"ffmpeg{EXE_SUFFIX}")
     assert args[-1] == URL
 
 
@@ -121,7 +121,7 @@ def test_emits_error_when_formats_were_not_merged(popen_mock, worker):
     worker.run()
 
     assert len(worker.errors) == 1
-    assert "ffmpeg.exe" in worker.errors[0]
+    assert "ffmpeg" in worker.errors[0]
     assert worker.successes == []
     assert worker.progresses == []
 

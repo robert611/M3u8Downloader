@@ -2,6 +2,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 
@@ -14,7 +15,13 @@ from PySide6.QtCore import (
 
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
+# Built app (PyInstaller): yt-dlp and ffmpeg sit next to its executable, so they can be replaced
+if getattr(sys, "frozen", False):
+    BASE_DIR = Path(sys.executable).parent
+else:
+    BASE_DIR = Path(__file__).resolve().parent.parent.parent
+# yt-dlp and ffmpeg binaries are named "yt-dlp.exe" on Windows and just "yt-dlp" elsewhere
+EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 
 # yt-dlp prints this warning when it can't merge video and audio
 # (e.g. ffmpeg is missing) and leaves them as two separate files
@@ -57,12 +64,12 @@ class DownloadWorker(QThread):
         try:
             yt_dlp_path = os.path.join(
                 BASE_DIR,
-                "yt-dlp.exe"
+                "yt-dlp" + EXE_SUFFIX
             )
 
             ffmpeg_path = os.path.join(
                 BASE_DIR,
-                "ffmpeg.exe"
+                "ffmpeg" + EXE_SUFFIX
             )
 
             os.makedirs(self.output_folder, exist_ok=True)
@@ -95,7 +102,9 @@ class DownloadWorker(QThread):
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     text=True,
-                    encoding="utf-8"
+                    encoding="utf-8",
+                    # A windowed exe has no console, so without this every yt-dlp run opens one
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
 
                 # Pause clicked before yt-dlp started
@@ -168,7 +177,7 @@ class DownloadWorker(QThread):
                 self.error.emit(
                     "Obraz i dźwięk zostały pobrane jako osobne pliki, "
                     "bo nie udało się ich połączyć. "
-                    "Sprawdź, czy ffmpeg.exe znajduje się w katalogu aplikacji."
+                    "Sprawdź, czy ffmpeg znajduje się w katalogu aplikacji."
                 )
                 return
 

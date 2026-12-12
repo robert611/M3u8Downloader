@@ -8,3 +8,7 @@ __pycache__/
 ffmpeg.exe
 yt-dlp.exe
 .pytest_cache/
+build/
+dist/
+/yt-dlp
+/ffmpeg

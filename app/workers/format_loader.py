@@ -1,6 +1,7 @@
 import json
 import subprocess
 import os
+import sys
 
 from PySide6.QtCore import (
     QThread,
@@ -9,7 +10,13 @@ from PySide6.QtCore import (
 
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
+# Built app (PyInstaller): yt-dlp and ffmpeg sit next to its executable, so they can be replaced
+if getattr(sys, "frozen", False):
+    BASE_DIR = Path(sys.executable).parent
+else:
+    BASE_DIR = Path(__file__).resolve().parent.parent.parent
+# yt-dlp and ffmpeg binaries are named "yt-dlp.exe" on Windows and just "yt-dlp" elsewhere
+EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 
 class FormatLoaderThread(QThread):
     video_info_loaded = Signal(dict)
@@ -23,7 +30,7 @@ class FormatLoaderThread(QThread):
         try:
             yt_dlp_path = os.path.join(
                 BASE_DIR,
-                "yt-dlp.exe",
+                "yt-dlp" + EXE_SUFFIX,
             )
 
             result = subprocess.run(
@@ -32,6 +39,8 @@ class FormatLoaderThread(QThread):
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
+                # A windowed exe has no console, so without this every yt-dlp run opens one
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
 
             if result.returncode != 0:
