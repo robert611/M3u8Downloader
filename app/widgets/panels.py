@@ -195,6 +195,12 @@ class ProgressPanel(QFrame):
         )
         top_row.addWidget(self.pause_button, 0, Qt.AlignBottom)
 
+        # MainWindow connects clicked to the worker
+        self.cancel_button = QPushButton("Przerwij")
+        self.cancel_button.setObjectName("Secondary")
+        self.cancel_button.setCursor(Qt.PointingHandCursor)
+        top_row.addWidget(self.cancel_button, 0, Qt.AlignBottom)
+
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
         self.bar.setTextVisible(False)
@@ -217,7 +223,12 @@ class ProgressPanel(QFrame):
         self.folder.setText(f"Zapis do: {folder}")
         self.set_progress(0)
         self.pause_button.setChecked(False)
+        self.set_buttons_enabled(True)
         self.show()
+
+    def set_buttons_enabled(self, enabled):
+        self.pause_button.setEnabled(enabled)
+        self.cancel_button.setEnabled(enabled)
 
     def set_progress(self, value):
         value = max(0, min(100, int(value)))

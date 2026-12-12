@@ -1,7 +1,9 @@
 import os
-import threading
-import subprocess
 import re
+import shutil
+import subprocess
+import tempfile
+import threading
 
 import psutil
 
@@ -31,10 +33,12 @@ class DownloadWorker(QThread):
         self.output_folder = output_folder
         self.process = None
         self.paused = False
-        # Re-entrant: run() calls set_suspended() while holding it
-        self.suspend_lock = threading.RLock()
+        self.cancelled = False
+        self.process_lock = threading.RLock()
 
     def run(self):
+        temp_folder = None
+
         try:
             yt_dlp_path = os.path.join(
                 BASE_DIR,
@@ -46,15 +50,27 @@ class DownloadWorker(QThread):
                 "ffmpeg.exe"
             )
 
+            os.makedirs(self.output_folder, exist_ok=True)
+
+            # yt-dlp keeps .part and not yet merged files here and moves only finished
+            # files to output_folder, so deleting this folder deletes every partial file.
+            # Inside output_folder, so that the final move is a rename on the same drive
+            temp_folder = tempfile.mkdtemp(prefix=".m3u8downloader-", dir=self.output_folder)
+
             # Starting yt-dlp and a pause click must not interleave,
             # or the process could be suspended twice and need two resumes
-            with self.suspend_lock:
+            with self.process_lock:
+                # Cancelled before yt-dlp started
+                if self.cancelled:
+                    return
+
                 self.process = subprocess.Popen(
                     [
                         yt_dlp_path,
                         "-f", f"{self.format_id}+bestaudio/{self.format_id}",
                         "--no-playlist",
                         "-P", self.output_folder,
+                        "-P", f"temp:{temp_folder}",
                         "--downloader", "ffmpeg",
                         "--hls-use-mpegts",
                         "--ffmpeg-location", ffmpeg_path,
@@ -112,6 +128,9 @@ class DownloadWorker(QThread):
 
             self.process.wait()
 
+            if self.cancelled:
+                return
+
             if self.process.returncode != 0:
                 reason = "\n".join(error_messages) or "Nie zidentyfikowano szczegółów błędu."
                 self.error.emit(f"Pobieranie nie powiodło się.\n{reason}")
@@ -131,6 +150,11 @@ class DownloadWorker(QThread):
         except Exception as e:
             self.error.emit(str(e))
 
+        finally:
+            # Empty after a successful download; partial files after a failure or cancel
+            if temp_folder is not None:
+                shutil.rmtree(temp_folder, ignore_errors=True)
+
     def pause(self):
         self.set_suspended(True)
 
@@ -140,23 +164,48 @@ class DownloadWorker(QThread):
     def set_suspended(self, suspended):
         # Suspends (not kills) yt-dlp and its ffmpeg child: with --downloader ffmpeg
         # a restarted download starts from zero, a suspended one keeps its progress
-        with self.suspend_lock:
+        with self.process_lock:
             self.paused = suspended
 
-            if self.process is None or self.process.poll() is not None:
-                return
-
-            try:
-                parent = psutil.Process(self.process.pid)
-                processes = [parent, *parent.children(recursive=True)]
-            except psutil.NoSuchProcess:
-                return
-
-            for process in processes:
+            for process in self.process_tree():
                 try:
                     process.suspend() if suspended else process.resume()
                 except psutil.NoSuchProcess:
                     pass
+
+    def cancel(self):
+        """Stops the download for good; run() then deletes its partial files.
+
+        Blocks until yt-dlp and ffmpeg are gone, so their files can be deleted.
+        """
+        with self.process_lock:
+            # Already finished: the file is complete, nothing to cancel
+            if self.process is not None and self.process.poll() is not None:
+                return
+
+            self.cancelled = True
+
+            processes = self.process_tree()
+
+            # Works on suspended processes too, so a paused download can be cancelled
+            for process in processes:
+                try:
+                    process.kill()
+                except psutil.NoSuchProcess:
+                    pass
+
+            psutil.wait_procs(processes, timeout=5)
+
+    def process_tree(self):
+        """yt-dlp and every process it started (e.g. ffmpeg), or [] when not running."""
+        if self.process is None or self.process.poll() is not None:
+            return []
+
+        try:
+            parent = psutil.Process(self.process.pid)
+            return [parent, *parent.children(recursive=True)]
+        except psutil.NoSuchProcess:
+            return []
 
     def time_to_seconds(self, t):
         h, m, s = t.split(":")

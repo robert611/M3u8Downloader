@@ -1,4 +1,5 @@
 import io
+import os
 import threading
 from unittest.mock import MagicMock, patch
 
@@ -10,9 +11,10 @@ URL = "https://example.com/stream.m3u8"
 
 
 @pytest.fixture
-def worker():
+def worker(tmp_path):
     """A DownloadWorker whose signals are recorded in plain lists."""
-    thread = DownloadWorker(URL, "137", "C:/Downloads")
+    # run() creates its temp folder inside the output folder
+    thread = DownloadWorker(URL, "137", str(tmp_path))
     thread.progresses, thread.logs, thread.errors, thread.successes = [], [], [], []
     thread.progress.connect(thread.progresses.append)
     thread.log.connect(thread.logs.append)
@@ -39,7 +41,7 @@ def test_calls_yt_dlp_with_format_folder_and_url(popen_mock, worker):
     args = popen_mock.call_args.args[0]
     assert args[0] == str(BASE_DIR / "yt-dlp.exe")
     assert args[args.index("-f") + 1] == "137+bestaudio/137"
-    assert args[args.index("-P") + 1] == "C:/Downloads"
+    assert args[args.index("-P") + 1] == worker.output_folder
     assert args[args.index("--ffmpeg-location") + 1] == str(BASE_DIR / "ffmpeg.exe")
     assert args[-1] == URL
 
@@ -198,7 +200,7 @@ def test_pause_clicked_while_yt_dlp_starts_waits_for_the_start(popen_mock, worke
 
     def start_yt_dlp(*args, **kwargs):
         gui_thread = threading.Thread(
-            target=lambda: pause_could_interleave.append(worker.suspend_lock.acquire(blocking=False))
+            target=lambda: pause_could_interleave.append(worker.process_lock.acquire(blocking=False))
         )
         gui_thread.start()
         gui_thread.join()
@@ -210,3 +212,90 @@ def test_pause_clicked_while_yt_dlp_starts_waits_for_the_start(popen_mock, worke
 
     assert pause_could_interleave == [False]
     assert worker.successes == [True]
+
+
+def yt_dlp_temp_folder(popen_mock):
+    """The folder passed to yt-dlp as "-P temp:<folder>"."""
+    args = popen_mock.call_args.args[0]
+    temp_paths = [arg for arg in args if arg.startswith("temp:")]
+    assert len(temp_paths) == 1
+    return temp_paths[0].removeprefix("temp:")
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_partial_files_go_to_a_temp_folder_removed_after_download(popen_mock, worker):
+    def start_yt_dlp(*args, **kwargs):
+        temp_folder = yt_dlp_temp_folder(popen_mock)
+        # Same drive as the output folder, so yt-dlp's final move is a rename
+        assert os.path.dirname(temp_folder) == worker.output_folder
+        assert os.path.isdir(temp_folder)
+        return fake_process([])
+
+    popen_mock.side_effect = start_yt_dlp
+
+    worker.run()
+
+    assert not os.path.exists(yt_dlp_temp_folder(popen_mock))
+    assert worker.successes == [True]
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_failed_download_removes_partial_files(popen_mock, worker):
+    def start_yt_dlp(*args, **kwargs):
+        open(os.path.join(yt_dlp_temp_folder(popen_mock), "video.f137.mp4.part"), "w").close()
+        return fake_process(["ERROR: Connection reset"], returncode=1)
+
+    popen_mock.side_effect = start_yt_dlp
+
+    worker.run()
+
+    assert not os.path.exists(yt_dlp_temp_folder(popen_mock))
+    assert os.listdir(worker.output_folder) == []
+
+
+@patch("workers.download_worker.psutil")
+@patch("workers.download_worker.subprocess.Popen")
+def test_cancel_kills_yt_dlp_and_removes_partial_files_silently(popen_mock, psutil_mock, worker):
+    process, parent, child = running_process_tree(psutil_mock)
+    # A killed yt-dlp ends its output and exits with an error code
+    process.stdout = io.StringIO("[download] Destination: video.f137.mp4\n[download]  10.0%\n")
+    process.returncode = 1
+
+    def start_yt_dlp(*args, **kwargs):
+        open(os.path.join(yt_dlp_temp_folder(popen_mock), "video.f137.mp4.part"), "w").close()
+        return process
+
+    popen_mock.side_effect = start_yt_dlp
+    # Cancel clicked while the download runs
+    worker.log.connect(lambda line: worker.cancel() if not worker.cancelled else None)
+
+    worker.run()
+
+    parent.kill.assert_called_once()
+    child.kill.assert_called_once()
+    psutil_mock.wait_procs.assert_called_once_with([parent, child], timeout=5)
+    assert os.listdir(worker.output_folder) == []
+    assert worker.errors == []
+    assert worker.successes == []
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_cancel_before_start_does_not_start_yt_dlp(popen_mock, worker):
+    worker.cancel()
+    worker.run()
+
+    popen_mock.assert_not_called()
+    assert os.listdir(worker.output_folder) == []
+    assert worker.errors == []
+    assert worker.successes == []
+
+
+@patch("workers.download_worker.psutil")
+def test_cancel_after_download_finished_keeps_it(psutil_mock, worker):
+    worker.process = MagicMock()
+    worker.process.poll.return_value = 0
+
+    worker.cancel()
+
+    assert not worker.cancelled
+    psutil_mock.Process.assert_not_called()

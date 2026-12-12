@@ -41,6 +41,7 @@ class MainWindow(QWidget):
         self.setMinimumSize(600, 520)
 
         self.formats = {}
+        self.worker = None
 
         self.build_ui()
         self.fit_to_screen(960, 760)
@@ -105,6 +106,7 @@ class MainWindow(QWidget):
         # Download progress
         self.progress_panel = ProgressPanel()
         self.progress_panel.pause_button.toggled.connect(self.toggle_download_pause)
+        self.progress_panel.cancel_button.clicked.connect(self.cancel_download)
 
         content_layout.addWidget(self.source_panel)
         content_layout.addWidget(self.status_banner)
@@ -395,6 +397,20 @@ class MainWindow(QWidget):
             self.worker.pause()
         else:
             self.worker.resume()
+
+    def cancel_download(self):
+        # A killed download can't be paused or cancelled again
+        self.progress_panel.set_buttons_enabled(False)
+        self.worker.cancel()
+
+    def closeEvent(self, event):
+        # Otherwise yt-dlp keeps downloading in the background (or stays suspended)
+        # and leaves partial files; cancel() kills it and run() deletes them
+        if self.worker is not None and self.worker.isRunning():
+            self.worker.cancel()
+            self.worker.wait()
+
+        super().closeEvent(event)
 
     def on_download_succeeded(self):
         self.status_banner.show_success(self.output_folder_input.text())
