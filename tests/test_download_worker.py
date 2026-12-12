@@ -1,4 +1,5 @@
 import io
+import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -137,3 +138,75 @@ def test_emits_error_when_yt_dlp_is_missing(popen_mock, worker):
 ])
 def test_time_to_seconds(worker, time, expected):
     assert worker.time_to_seconds(time) == expected
+
+
+def running_process_tree(psutil_mock):
+    """yt-dlp (still running) with one ffmpeg child, as psutil sees them."""
+    parent, child = MagicMock(), MagicMock()
+    parent.children.return_value = [child]
+    psutil_mock.Process.return_value = parent
+    process = MagicMock()
+    process.poll.return_value = None
+    return process, parent, child
+
+
+@patch("workers.download_worker.psutil")
+def test_pause_and_resume_suspend_the_whole_process_tree(psutil_mock, worker):
+    worker.process, parent, child = running_process_tree(psutil_mock)
+
+    worker.pause()
+
+    assert worker.paused
+    parent.suspend.assert_called_once()
+    child.suspend.assert_called_once()
+
+    worker.resume()
+
+    assert not worker.paused
+    parent.resume.assert_called_once()
+    child.resume.assert_called_once()
+
+
+@patch("workers.download_worker.psutil")
+def test_pause_does_nothing_to_a_finished_process(psutil_mock, worker):
+    worker.process = MagicMock()
+    worker.process.poll.return_value = 0
+
+    worker.pause()
+
+    psutil_mock.Process.assert_not_called()
+
+
+@patch("workers.download_worker.psutil")
+@patch("workers.download_worker.subprocess.Popen")
+def test_pause_before_start_suspends_yt_dlp_once_it_starts(popen_mock, psutil_mock, worker):
+    process, parent, _ = running_process_tree(psutil_mock)
+    process.stdout = io.StringIO("")
+    process.returncode = 0
+    popen_mock.return_value = process
+
+    worker.pause()
+    worker.run()
+
+    parent.suspend.assert_called_once()
+
+
+@patch("workers.download_worker.subprocess.Popen")
+def test_pause_clicked_while_yt_dlp_starts_waits_for_the_start(popen_mock, worker):
+    # A pause from the GUI thread during Popen must not get the lock
+    pause_could_interleave = []
+
+    def start_yt_dlp(*args, **kwargs):
+        gui_thread = threading.Thread(
+            target=lambda: pause_could_interleave.append(worker.suspend_lock.acquire(blocking=False))
+        )
+        gui_thread.start()
+        gui_thread.join()
+        return fake_process([])
+
+    popen_mock.side_effect = start_yt_dlp
+
+    worker.run()
+
+    assert pause_could_interleave == [False]
+    assert worker.successes == [True]

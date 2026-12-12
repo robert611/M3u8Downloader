@@ -104,6 +104,7 @@ class MainWindow(QWidget):
 
         # Download progress
         self.progress_panel = ProgressPanel()
+        self.progress_panel.pause_button.toggled.connect(self.toggle_download_pause)
 
         content_layout.addWidget(self.source_panel)
         content_layout.addWidget(self.status_banner)
@@ -388,6 +389,12 @@ class MainWindow(QWidget):
         self.worker.start()
 
         print(f"Pobieranie: {format_id}")
+
+    def toggle_download_pause(self, paused):
+        if paused:
+            self.worker.pause()
+        else:
+            self.worker.resume()
 
     def on_download_succeeded(self):
         self.status_banner.show_success(self.output_folder_input.text())

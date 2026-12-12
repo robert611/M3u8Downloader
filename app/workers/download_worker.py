@@ -1,6 +1,9 @@
 import os
+import threading
 import subprocess
 import re
+
+import psutil
 
 from PySide6.QtCore import (
     QThread,
@@ -26,6 +29,10 @@ class DownloadWorker(QThread):
         self.url = url
         self.format_id = format_id
         self.output_folder = output_folder
+        self.process = None
+        self.paused = False
+        # Re-entrant: run() calls set_suspended() while holding it
+        self.suspend_lock = threading.RLock()
 
     def run(self):
         try:
@@ -39,30 +46,37 @@ class DownloadWorker(QThread):
                 "ffmpeg.exe"
             )
 
-            process = subprocess.Popen(
-                [
-                    yt_dlp_path,
-                    "-f", f"{self.format_id}+bestaudio/{self.format_id}",
-                    "--no-playlist",
-                    "-P", self.output_folder,
-                    "--downloader", "ffmpeg",
-                    "--hls-use-mpegts",
-                    "--ffmpeg-location", ffmpeg_path,
-                    "--newline",
-                    self.url,
-                ],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8"
-            )
+            # Starting yt-dlp and a pause click must not interleave,
+            # or the process could be suspended twice and need two resumes
+            with self.suspend_lock:
+                self.process = subprocess.Popen(
+                    [
+                        yt_dlp_path,
+                        "-f", f"{self.format_id}+bestaudio/{self.format_id}",
+                        "--no-playlist",
+                        "-P", self.output_folder,
+                        "--downloader", "ffmpeg",
+                        "--hls-use-mpegts",
+                        "--ffmpeg-location", ffmpeg_path,
+                        "--newline",
+                        self.url,
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8"
+                )
+
+                # Pause clicked before yt-dlp started
+                if self.paused:
+                    self.set_suspended(True)
 
             duration = None
             formats_not_merged = False
             error_messages = []
 
             while True:
-                line = process.stdout.readline()
+                line = self.process.stdout.readline()
 
                 if not line:
                     break
@@ -96,9 +110,9 @@ class DownloadWorker(QThread):
                     percent = float(percent_match.group(1))
                     self.progress.emit(int(percent))
 
-            process.wait()
+            self.process.wait()
 
-            if process.returncode != 0:
+            if self.process.returncode != 0:
                 reason = "\n".join(error_messages) or "Nie zidentyfikowano szczegółów błędu."
                 self.error.emit(f"Pobieranie nie powiodło się.\n{reason}")
                 return
@@ -116,6 +130,33 @@ class DownloadWorker(QThread):
 
         except Exception as e:
             self.error.emit(str(e))
+
+    def pause(self):
+        self.set_suspended(True)
+
+    def resume(self):
+        self.set_suspended(False)
+
+    def set_suspended(self, suspended):
+        # Suspends (not kills) yt-dlp and its ffmpeg child: with --downloader ffmpeg
+        # a restarted download starts from zero, a suspended one keeps its progress
+        with self.suspend_lock:
+            self.paused = suspended
+
+            if self.process is None or self.process.poll() is not None:
+                return
+
+            try:
+                parent = psutil.Process(self.process.pid)
+                processes = [parent, *parent.children(recursive=True)]
+            except psutil.NoSuchProcess:
+                return
+
+            for process in processes:
+                try:
+                    process.suspend() if suspended else process.resume()
+                except psutil.NoSuchProcess:
+                    pass
 
     def time_to_seconds(self, t):
         h, m, s = t.split(":")

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QProgressBar,
+    QPushButton,
     QSizePolicy,
     QVBoxLayout,
 )
@@ -184,6 +185,16 @@ class ProgressPanel(QFrame):
         top_row.addLayout(left, 1)
         top_row.addWidget(self.percent, 0, Qt.AlignBottom)
 
+        # Checked = paused; MainWindow connects toggled to the worker
+        self.pause_button = QPushButton("Wstrzymaj")
+        self.pause_button.setObjectName("Secondary")
+        self.pause_button.setCursor(Qt.PointingHandCursor)
+        self.pause_button.setCheckable(True)
+        self.pause_button.toggled.connect(
+            lambda paused: self.pause_button.setText("Wznów" if paused else "Wstrzymaj")
+        )
+        top_row.addWidget(self.pause_button, 0, Qt.AlignBottom)
+
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
         self.bar.setTextVisible(False)
@@ -205,6 +216,7 @@ class ProgressPanel(QFrame):
         self.details.setText(details)
         self.folder.setText(f"Zapis do: {folder}")
         self.set_progress(0)
+        self.pause_button.setChecked(False)
         self.show()
 
     def set_progress(self, value):
